@@ -1,0 +1,76 @@
+:root { --ivory: #fbf3e4; --ink: #170a2e; --night: #0b0820; --gold: #f6b24a; --edge: clamp(16px, 3vw, 56px); color-scheme: dark }
+* { box-sizing: border-box; margin: 0; min-width: 0 }
+html, body { height: 100%; overflow: hidden }
+body { background: #07061a; color: var(--ivory); font: 400 clamp(17px, 1.05vw, 21px)/1.42 'Schibsted Grotesk', system-ui, sans-serif }
+a { color: inherit; text-underline-offset: .2em }
+a:hover { color: var(--gold) }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px }
+[hidden] { display: none !important }
+
+#stage { position: fixed; inset: 0; background: #07061a url(/scene/poster.webp) center / cover }
+#scene { width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .7s; touch-action: none; cursor: grab }
+#scene:focus-visible { outline-offset: -5px }
+#scene.on { opacity: 1 }
+#scene.string { cursor: pointer }
+#scene.held { cursor: grabbing }
+
+h1 { position: fixed; left: var(--edge); top: clamp(14px, 3.4vh, 44px); font: 400 clamp(62px, min(9.2vw, 17vh), 190px)/.84 'Redaction 35', serif; letter-spacing: -.03em; pointer-events: none }
+h1 span { display: block; font-family: 'Redaction', serif; margin-left: .42em }
+#menu { position: fixed; z-index: 3; right: var(--edge); top: clamp(14px, 4vh, 46px); display: flex; background: var(--night); border-radius: 4px; padding: 0 8px }
+#menu a, #menu button { font: inherit; color: inherit; background: none; border: 0; padding: 0 13px; min-height: 48px; display: flex; align-items: center; text-decoration: none; cursor: pointer; white-space: nowrap }
+#menu :is(a, button):hover { color: var(--gold) }
+
+#strings a { position: fixed; left: 0; top: 0; font: 400 clamp(13px, .95vw, 18px)/1 'Commit Mono', monospace; background: var(--night); border-left: 4px solid var(--gold); padding: 11px 12px; white-space: nowrap; text-decoration: none; transition: background .2s, color .2s }
+#strings a:is(:hover, :focus-visible, .lit) { background: var(--gold); color: var(--ink) }
+
+#say { position: fixed; left: 0; top: 0; z-index: 2; width: max-content; max-width: min(13.5em, 52vw); text-wrap: balance; padding: .7em .95em; background: var(--ivory); color: var(--ink); font-weight: 700; font-size: clamp(17px, 1.5vw, 29px); line-height: 1.2; border-radius: 22px 26px 24px 4px; transform-origin: 0 100%; pointer-events: none; transition: scale .28s cubic-bezier(.3, 1.6, .5, 1), opacity .15s }
+#say.left { border-radius: 26px 22px 4px 24px; transform-origin: 100% 100% }
+#say.quiet { scale: .6; opacity: 0 }
+
+#intro { position: fixed; right: var(--edge); bottom: 19vh; width: min(24em, 25vw); background: var(--night); border-radius: 4px; padding: 1.3em 1.4em 1.45em; font-size: clamp(17px, 1.35vw, 26px) }
+.button { display: inline-block; background: var(--gold); color: var(--ink) !important; font-weight: 700; text-decoration: none; border-radius: 4px; padding: .72em 1.15em; line-height: 1.1 }
+.button:hover { background: var(--ivory) }
+#intro .button { margin-top: .95em }
+
+#panel { position: fixed; z-index: 1; inset: 0 auto 0 0; width: 48vw; outline: 0 }
+#wave { position: absolute; left: 0; top: 0; width: calc(100% + 64px); height: 100%; overflow: visible; pointer-events: none }
+#wave .fill { fill: var(--night) }
+#wave .line { fill: none; stroke: var(--ivory) }
+#sheet { position: absolute; inset: 0; overflow-y: auto; padding: clamp(24px, 5vh, 54px) 84px 48px var(--edge); overscroll-behavior: contain }
+#sheet .tag { font: 400 clamp(13px, .95vw, 18px)/1.4 'Commit Mono', monospace; color: var(--gold); max-width: 48em }
+#sheet h2 { font: 400 clamp(46px, 6vw, 118px)/.92 'Redaction', serif; letter-spacing: -.025em; margin: .22em 0 .42em; text-wrap: balance }
+#sheet dl { display: grid; grid-template-columns: 8.6em minmax(0, 1fr); gap: 1.05em 0; font-size: 1.08em; max-width: 40em }
+#sheet dt { color: var(--gold); font-weight: 700 }
+#sheet dd { margin: 0 }
+.go { display: flex; flex-wrap: wrap; gap: 1em 1.6em; align-items: center; margin-top: 1.7em }
+.go a:not(.button) { padding: .5em 0 }
+.list { list-style: none; padding: 0; max-width: 40em }
+.list a { display: grid; grid-template-columns: 1fr; padding: .72em 0; text-decoration: none; border-top: 1px solid #fbf3e433 }
+.list b { font: 400 1.7em/1.1 'Redaction', serif }
+.list small { font: 400 13px/1.5 'Commit Mono', monospace; color: #d9cfe0 }
+
+body.open :is(h1, #strings, #intro) { visibility: hidden }
+@media (max-width: 1250px) { body.open #menu .extra { display: none } }
+
+@media (max-width: 1100px) and (min-aspect-ratio: 1/1) { #intro { width: 19em; bottom: 24vh } #sheet dl { grid-template-columns: minmax(0, 1fr); gap: .2em } #sheet dd { margin-bottom: .9em } }
+@media (max-height: 560px) { #intro { bottom: 76px; width: 17em; padding: .9em 1em; font-size: 15px } }
+
+/* upright screens: the picture on top, words in the thumb's reach */
+@media (max-aspect-ratio: 1/1) {
+  #stage { background-image: url(/scene/poster-phone.webp); background-position: top }
+  h1 { top: 68px; font-size: clamp(62px, 21vw, 170px) }
+  h1 span { margin-left: 0 }
+  #menu { left: 0; right: 0; top: 0; border-radius: 0; padding: 0 calc(var(--edge) - 10px); justify-content: space-between; background: #0b0820d9; font-size: 16px }
+  #menu a, #menu button { padding: 0 10px }
+  #intro { position: static; width: auto; border-radius: 0; padding: 18px var(--edge) max(22px, env(safe-area-inset-bottom)); font-size: clamp(17px, 4.4vw, 24px) }
+  main { position: fixed; inset: auto 0 0; display: flex; flex-direction: column }
+  #strings { display: flex; gap: 8px; overflow-x: auto; padding: 0 var(--edge) 14px; scrollbar-width: none }
+  #strings a { position: static; flex: none; font-size: 14px; padding: 15px 12px }
+  #panel { inset: 40svh 0 0; width: auto }
+  #wave { width: 100%; height: calc(100% + 30px); top: -30px }
+  #sheet { padding: 34px var(--edge) 40px }
+  #sheet h2 { font-size: clamp(42px, 13vw, 84px) }
+  #sheet dl { grid-template-columns: minmax(0, 1fr); gap: .15em }
+  #sheet dd { margin-bottom: .9em }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
