@@ -15,7 +15,6 @@ uniform float uFov;
 export const VERT = /* glsl */ `void main(){ gl_Position = vec4(position.xy, 0., 1.); }`
 
 export const TRACE = head + /* glsl */ `
-uniform vec2 uCentre;
 uniform vec3 uRight, uUp, uFwd, uN, uE1, uE2;
 uniform int uSteps;
 layout(location=0) out vec4 g0; // string hit 1 xy, board hit xy (all relative to the camera, so half floats stay sharp up close)
@@ -33,14 +32,17 @@ bool solid(vec2 q){
 vec2 oct(vec3 d){ d /= abs(d.x) + abs(d.y) + abs(d.z); return d.z >= 0. ? d.xy : (1. - abs(d.yx)) * vec2(d.x < 0. ? -1. : 1., d.y < 0. ? -1. : 1.); }
 
 void main(){
-  vec2 uv = ((gl_FragCoord.xy - .5 * uRes) / uRes.x - uCentre) * uFov;
-  vec3 p = uCam, v = normalize(uFwd + uv.x * uRight + uv.y * uUp), c = cross(p, v);
+  vec2 uv = ((gl_FragCoord.xy - .5 * uRes) / uRes.x) * uFov;
+  vec3 p = uCam, v = normalize(uFwd + uv.x * uRight + uv.y * uUp);
+  // close in, gravity squeezes the whole sky toward straight up: what someone standing there would really see
+  float r0 = length(p); vec3 up = p / r0; v = normalize(v + up * dot(v, up) * (sqrt(1. - 1. / r0) - 1.) * smoothstep(5., 2., r0));
+  vec3 c = cross(p, v);
   float h2 = dot(c, c);
   int discs = 0, strings = 0; float rank = 0., state = 0.;
   g0 = vec4(1e3, 0., 0., 0.); g1 = vec4(0.); g2 = vec4(0.); g3 = vec4(0., 0., 1e3, 0.);
   float r2 = dot(p, p); vec3 a = -1.5 * h2 * p / (r2 * r2 * sqrt(r2));
   for (int i = 0; i < uSteps; i++) {
-    float dt = clamp(.075 * sqrt(r2), .025, 3.);
+    float dt = clamp(.075 * sqrt(r2), .02, 3.) * (r2 < 1.2 ? .3 : 1.);
     vec3 vm = v + a * dt * .5, q = p + vm * dt;
     r2 = dot(q, q); a = -1.5 * h2 * q / (r2 * r2 * sqrt(r2));
     vec3 w = vm + a * dt * .5, d = normalize(w), s = q - p;
@@ -64,7 +66,7 @@ void main(){
     }
     if (tb < 9.) { g0.zw = p.xy + tb * s.xy - uCam.xy; state = 2.; v = w; break; }
     p = q; v = w;
-    if (r2 < 1.05) { state = 1.; break; }
+    if (r2 < 1.008) { state = 1.; break; }
     if (r2 > 4000.) break;
   }
   g1.w = rank; g2.w = state; g3.xy = oct(normalize(v));
@@ -73,7 +75,7 @@ void main(){
 export const SHADE = head + /* glsl */ `
 uniform sampler2D g0, g1, g2, g3, tSky, tSoft, tDisc, tWood;
 uniform float uTime;
-uniform vec2 uFoot;
+uniform vec4 uFoot; // whatever floats over the board: where, how wide, how dark
 uniform vec4 uString[6]; // how far it swings, where it is in the swing, half width, highlight
 out vec4 o;
 const vec3 LIGHT = vec3(1., .68, .5), STEEL = vec3(.95, .93, 1.), WOOD = vec3(.075, .04, .085);
@@ -94,10 +96,7 @@ vec3 heat(float t){
 }
 float glow(vec3 q){ float r = dot(q, q) / 38.4; return 1.9 / pow(1. + r, 1.25); }
 float gleam(vec3 q, vec3 d, float k){ return pow(clamp(dot(vec3(d.xy, -d.z), -normalize(q)), 0., 1.), k); }
-float shadow(vec2 q){
-  vec2 a = normalize(uFoot), e = q - uFoot; float al = dot(e, a), la = abs(e.y * a.x - e.x * a.y) / (.27 + .03 * clamp(al, 0., 9.));
-  return 1. - .88 * exp(-la * la * la * la) * smoothstep(-.35, .05, al) * exp(-max(al, 0.) / 9.);
-}
+float shadow(vec2 q){ vec2 e = (q - uFoot.xy) / uFoot.z; return 1. - uFoot.w * exp(-dot(e, e)); }
 vec3 col = vec3(0.); float tr = 1.;
 void lay(vec3 c, float a){ col += tr * a * c; tr *= 1. - a; }
 

@@ -1,19 +1,18 @@
 import * as THREE from 'three'
-import { CAMERA, FORWARD, RIGHT, UP, fovFor, type View } from './world.ts'
+import { viewAt, type View } from './world.ts'
 import { DOWN, FINAL, SHADE, TRACE, UPSAMPLE, VERT } from './shaders.ts'
 
 const THICK = [0.115, 0.1, 0.085, 0.07, 0.055, 0.045]
 const GLOW = [0, 0.05, 0.08, 0.05, 0.06, 0.06] // share of each blur size, small to large; FINAL holds the last one
-const v3 = (a: readonly number[]) => new THREE.Vector3(a[0], a[1], a[2])
 
 type Level = { trace: THREE.WebGLRenderTarget; lit: THREE.WebGLRenderTarget; blur: THREE.WebGLRenderTarget[]; rise: THREE.WebGLRenderTarget[] }
 
 export class Gravity {
   readonly renderer: THREE.WebGLRenderer
-  readonly view: View = { w: 1, h: 1, fov: 1.36, cx: 0, cy: 0 }
+  view: View = viewAt(0, 1, 1)
   /** Disc tilt, pulled around by dragging. */
   tilt = { x: 0, y: 0 }
-  foot = new THREE.Vector2(-3, -13.2)
+  foot = new THREE.Vector4(0, 0, 1, 0)
   dim = 1
   quality = 1
   private base = 1
@@ -38,10 +37,10 @@ export class Gravity {
       vertexShader: VERT, fragmentShader, glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
       uniforms: Object.fromEntries(Object.entries(uniforms).map(([k, value]) => [k, { value }])),
     })
-    const cam = { uCam: v3(CAMERA), uRes: new THREE.Vector2(), uFov: 1 }
+    const v3 = () => new THREE.Vector3(), cam = { uCam: v3(), uRes: new THREE.Vector2(), uFov: 1 }
     this.mats = {
-      trace: make(TRACE, { ...cam, uCentre: new THREE.Vector2(), uRight: v3(RIGHT), uUp: v3(UP), uFwd: v3(FORWARD), uN: v3([0, 0, 1]), uE1: v3([1, 0, 0]), uE2: v3([0, 1, 0]), uSteps: 170 }),
-      shade: make(SHADE, { ...cam, uRes: new THREE.Vector2(), g0: null, g1: null, g2: null, g3: null, tSky: tex.sky, tSoft: tex.soft, tDisc: tex.disc, tWood: tex.wood, uTime: 0, uFoot: this.foot, uString: THICK.map(() => new THREE.Vector4()) }),
+      trace: make(TRACE, { ...cam, uRight: v3(), uUp: v3(), uFwd: v3(), uN: v3(), uE1: v3(), uE2: v3(), uSteps: 170 }),
+      shade: make(SHADE, { ...cam, uCam: v3(), uRes: new THREE.Vector2(), g0: null, g1: null, g2: null, g3: null, tSky: tex.sky, tSoft: tex.soft, tDisc: tex.disc, tWood: tex.wood, uTime: 0, uFoot: this.foot, uString: THICK.map(() => new THREE.Vector4()) }),
       down: make(DOWN, { t: null, px: new THREE.Vector2(), uRes: new THREE.Vector2() }),
       up: make(UPSAMPLE, { t: null, own: null, px: new THREE.Vector2(), uRes: new THREE.Vector2(), k: 0 }),
       final: make(FINAL, { t: null, tGlow: null, uRes: new THREE.Vector2(), uDim: 1 }),
@@ -58,13 +57,12 @@ export class Gravity {
   }
 
   resize(w: number, h: number) {
-    Object.assign(this.view, { w, h, fov: fovFor(w / h) })
     this.base = Math.min(devicePixelRatio, 2, Math.sqrt(this.maxPixels / (w * h))) * this.quality
     this.renderer.setPixelRatio(this.base)
     this.renderer.setSize(w, h, false)
     for (const l of [this.full, this.rough]) if (l) for (const t of [l.trace, l.lit, ...l.blur, ...l.rise]) t.dispose()
     this.full = this.level(w * this.base, h * this.base)
-    this.rough = this.level(w * this.base * 0.5, h * this.base * 0.5)
+    this.rough = this.level(w * this.base * 0.6, h * this.base * 0.6)
     this.seen = ''
   }
 
@@ -89,12 +87,13 @@ export class Gravity {
     })
     // follow the light again only when something moved, coarsely while it is still moving
     const n = new THREE.Vector3(0.27 + this.tilt.x, -0.13 + this.tilt.y, 1).normalize()
-    const now = [v.cx, v.cy, v.fov, n.x, n.y].map(k => k.toFixed(4)).join()
+    const now = [...v.at, ...v.fwd, v.fov, n.x, n.y].map(k => k.toFixed(4)).join()
     const moved = now !== this.seen, l = moved && this.seen ? this.rough : this.full
     if (moved || !this.settled) {
       const e1 = new THREE.Vector3(0, 1, 0).cross(n).normalize()
       const u = trace.uniforms
-      u.uN.value.copy(n); u.uE1.value.copy(e1); u.uE2.value.crossVectors(n, e1); u.uCentre.value.set(v.cx, v.cy); u.uFov.value = shade.uniforms.uFov.value = v.fov
+      u.uN.value.copy(n); u.uE1.value.copy(e1); u.uE2.value.crossVectors(n, e1); u.uCam.value.set(...v.at); shade.uniforms.uCam.value.set(...v.at); u.uRight.value.set(...v.right); u.uUp.value.set(...v.up); u.uFwd.value.set(...v.fwd)
+      u.uSteps.value = l === this.full ? 170 : 130; u.uFov.value = shade.uniforms.uFov.value = v.fov
       this.pass(trace, l.trace)
       this.settled = l === this.full
       this.seen = now
@@ -114,5 +113,10 @@ export class Gravity {
     }
     final.uniforms.t.value = l.lit.texture; final.uniforms.tGlow.value = l.rise[0].texture; final.uniforms.uDim.value = this.dim
     this.pass(final, null)
+  }
+
+  /** Solid things, drawn in front of the bent light. */
+  objects(scene: THREE.Scene, camera: THREE.Camera) {
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.render(scene, camera); this.renderer.toneMapping = THREE.NoToneMapping
   }
 }
