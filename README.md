@@ -1,6 +1,6 @@
 # Aditi Singare, portfolio
 
-A flight through a galaxy. You start outside it, dive in and travel to six places. At each one stardust gathers into a project's 3D object, which tells you one thing per scroll and scatters as you fly on. At the centre is a black hole, and you fall in.
+A flight through a galaxy. You start outside it, dive in and travel to six places. At each one stardust gathers into a project's 3D object, which acts out a short story as you scroll and scatters as you fly on. At the centre is a black hole, and you fall in.
 
 ```
 npm install
@@ -22,7 +22,6 @@ Everything written on the site is in `src/content.ts`: your intro, links and pro
 - `src/scene/shaders.ts` bends light around the hole. The slow part (following each ray) only runs again when the view or the disc moves. Colouring those results is cheap and runs every frame.
 - `src/scene/gravity.ts` runs the shaders. `world.ts` holds the route down and the screen-to-world maths. `relics.ts` builds the project objects and `stage.ts` gathers and scatters them. `galaxy.ts` makes the stars, gas and the six places.
 - `src/descent.ts` turns the scroll position into a place on the route.
-- `src/sound.ts` makes the string sounds from scratch. Nothing plays until someone turns sound on.
 - Slow devices draw fewer pixels. Without WebGL, a still picture stands in and every link still works. With motion off nothing flies and every line of text is shown at once.
 - `tools/` holds the Python scripts behind the sky and disc pictures (`neb.py`, then `bake.py`).
 

@@ -11,7 +11,8 @@ const ease = (a: number, b: number, x: number) => { const t = Math.min(1, Math.m
 function sparks(group: THREE.Group) {
   const meshes: [THREE.Mesh, number][] = [], at = new Float32Array(GRAINS * 3), luck = new Float32Array(GRAINS * 4), p = new THREE.Vector3(), m = new THREE.Matrix4()
   group.updateWorldMatrix(true, true); const home = group.matrixWorld.clone().invert()
-  group.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.computeBoundingSphere(); meshes.push([o, o.geometry.boundingSphere!.radius ** 2 * (o instanceof THREE.InstancedMesh ? o.count : 1)]) } })
+  // roads and wires get almost none, or the dust would give the ending away
+  group.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.computeBoundingSphere(); meshes.push([o, o.geometry.boundingSphere!.radius ** 2 * (o instanceof THREE.InstancedMesh ? o.count : o.geometry.type === 'TubeGeometry' ? 0.01 : 1)]) } })
   const all = meshes.reduce((n, [, a]) => n + a, 0); let i = 0
   meshes.forEach(([o, a], k) => {
     const s = new MeshSurfaceSampler(o).build(), end = k === meshes.length - 1 ? GRAINS : Math.min(GRAINS, i + Math.round(GRAINS * a / all))
@@ -37,7 +38,29 @@ function sparks(group: THREE.Group) {
   return dots
 }
 
-/** The six project objects. Each waits as stardust at its own place in the galaxy, springs together when you arrive, opens up as you read, and scatters as you fly on through it. */
+/** How much of the current object is solid. One is enough: only one object is ever near. */
+const form = { value: 0 }
+/** Lets a material come into being grain by grain, glowing where it is still forming. */
+function forming(m: THREE.Material) {
+  const before = m.onBeforeCompile.bind(m), own = Object.hasOwn(m, 'onBeforeCompile')
+  m.customProgramCacheKey = () => own ? 'forming-cut' : 'forming'
+  m.onBeforeCompile = (s, r) => {
+    before(s, r); s.uniforms.form = form
+    s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec3 vGrain; void main() {').replace('#include <begin_vertex>', `#include <begin_vertex>
+      vGrain = position;
+      #ifdef USE_INSTANCING
+        vGrain += instanceMatrix[3].xyz;
+      #endif`)
+    s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform float form; varying vec3 vGrain;
+      float speck(vec3 p){ p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float drift(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        return mix(mix(mix(speck(i), speck(i + vec3(1, 0, 0)), f.x), mix(speck(i + vec3(0, 1, 0)), speck(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(speck(i + vec3(0, 0, 1)), speck(i + vec3(1, 0, 1)), f.x), mix(speck(i + vec3(0, 1, 1)), speck(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+      void main() { float left = form * 1.12 - (.62 * drift(vGrain * 5. + 7.) + .38 * drift(vGrain * 38.)) - .06; if (form < 1. && left < 0.) discard;`)
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.rgb += vec3(1., .6, .22) * (form < 1. ? smoothstep(.09, 0., left) : 0.);')
+  }
+}
+
+/** The six project objects. Each waits as stardust at its own place in the galaxy and slowly becomes solid as its story is told. Flying on, we pass through the dust it leaves. Scrolling drives all of it, both ways. */
 export class Relics {
   readonly scene = new THREE.Scene()
   readonly camera = new THREE.PerspectiveCamera()
@@ -48,19 +71,20 @@ export class Relics {
   /** Where the pointer is, -1 to 1: the object leans toward it. */
   lean = { x: 0, y: 0 }
   private nod = { x: 0, y: 0 }
-  private flash = new THREE.PointLight(0xffb860, 0, 6)
+  private ready = new Set<THREE.Material>()
   private items = makeRelics().map(r => {
     const hang = new THREE.Group(), turn = new THREE.Group(); hang.add(turn); turn.rotation.x = Math.PI / 2; turn.add(r.group); this.scene.add(hang)
     r.update(0, 0, 0); const dots = sparks(r.group); this.scene.add(dots)
+    const mats = new Set<THREE.Material>(); r.group.traverse(o => { const m = (o as THREE.Mesh).material; if (m) mats.add(m as THREE.Material) }); mats.forEach(m => { if (!this.ready.has(m)) { forming(m); this.ready.add(m) } })
     // every part gets a holder that can push it away from the middle
     const parts = [...r.group.children].map(c => {
       const mid = new THREE.Box3().setFromObject(c).getCenter(new THREE.Vector3()); r.group.worldToLocal(mid)
       const holder = new THREE.Group(); holder.add(c); r.group.add(holder); return { holder, away: mid.lengthSq() > 0.002 ? mid.normalize() : new THREE.Vector3() }
     })
-    return { ...r, hang, dots, parts, home: [0, 0, 0] as V3, yaw: 0, size: 1, tilt: r.group.rotation.x, come: 0, pop: 0, v: 0 }
+    return { ...r, hang, dots, parts, home: [0, 0, 0] as V3, yaw: 0, size: 1, tilt: r.group.rotation.x }
   })
 
-  constructor() { this.camera.matrixAutoUpdate = false; this.scene.add(this.flash, this.rig) }
+  constructor() { this.camera.matrixAutoUpdate = false; this.scene.add(this.rig) }
 
   place(w: number, h: number) {
     const tall = w <= h
@@ -73,30 +97,21 @@ export class Relics {
     c.fov = 2 * Math.atan(v.fov * v.h / v.w / 2) * 180 / Math.PI; c.aspect = v.w / v.h; c.near = 0.1; c.far = 2400; c.updateProjectionMatrix()
     c.matrix.makeBasis(new THREE.Vector3(...v.right), new THREE.Vector3(...v.up), new THREE.Vector3(...v.fwd).negate()).setPosition(...v.at); c.updateMatrixWorld(true)
     for (const k of ['x', 'y'] as const) this.nod[k] += (this.lean[k] - this.nod[k]) * (1 - Math.exp(-dt * 5))
-    this.flash.intensity = 0; this.rig.rotation.z = this.items[Math.min(this.items.length, Math.max(1, now)) - 1].yaw
+    this.rig.rotation.z = this.items[Math.min(this.items.length, Math.max(1, now)) - 1].yaw
     this.items.forEach((o, i) => {
-      const d = s - (i + 1), gone = ease(0.022, 0.07, d), due = d > -0.13
-      // the dust gathers first; the solid object springs out of it toward us and settles back
-      o.come = still ? +due : Math.min(1, Math.max(0, o.come + (due ? dt / 1.5 : -dt / 0.35)))
-      const goal = o.come > 0.42 ? 1 : 0
-      if (still) { o.pop = goal; o.v = 0 } else { o.v += ((goal - o.pop) * 110 - o.v * 9.5) * dt; o.pop = Math.max(0, o.pop + o.v * dt) }
-      o.hang.visible = o.pop > 0.01 && gone < 0.6; o.dots.visible = !still && Math.abs(d) < 0.6 && (o.come < 1 || gone > 0)
+      const d = s - (i + 1), near = now === i + 1, gone = ease(0.022, 0.07, d), told = near ? read : d < 0 ? 0 : 1, solid = near ? ease(0.03, 0.3, told) * (1 - gone) : 0
+      o.hang.visible = solid > 0.001; o.dots.visible = !still && Math.abs(d) < 0.6 && solid < 1
       if (!o.hang.visible && !o.dots.visible) return
-      const near = now === i + 1, apart = Math.max(1 - ease(0.42, 0.95, o.come), gone), shrink = 1 - ease(0.1, 0.6, gone); o.hang.rotation.z = o.yaw
-      o.group.rotation.y = (i % 2 ? 0.45 : -0.45) + (near ? this.spin : 0) + this.nod.x * 0.35 + Math.sin(clock * 0.35 + i) * 0.1 - apart * 1.6
-      o.group.rotation.x = o.tilt + this.nod.y * 0.22
-      const set = (pop: number) => {
-        const back = (pop - 1) * 1.1, size = o.size * Math.min(1.25, pop)
-        o.hang.position.set(o.home[0] + Math.sin(o.yaw) * back, o.home[1] - Math.cos(o.yaw) * back, o.home[2] + Math.sin(clock * 0.9 + i * 2) * 0.02); o.hang.scale.setScalar(size)
+      o.hang.rotation.z = o.yaw; o.hang.scale.setScalar(o.size); o.hang.position.set(o.home[0], o.home[1], o.home[2] + Math.sin(clock * 0.9 + i * 2) * 0.02)
+      // it turns slowly while the story goes on, so every line has its own view
+      o.group.rotation.y = (i % 2 ? 0.75 : -0.75) * (1 - told * 0.9) + (near ? this.spin : 0) + this.nod.x * 0.35 + Math.sin(clock * 0.35 + i) * 0.06; o.group.rotation.x = o.tilt + this.nod.y * 0.22
+      for (const p of o.parts) p.holder.position.copy(p.away).multiplyScalar((1 - solid) * 0.3)
+      if (near) form.value = solid
+      o.update(told, clock, (1 - solid) * 0.4)
+      if (o.dots.visible) { // on the way in the dust finds the rough shape; the first lines bring the last of it home
+        o.hang.updateMatrixWorld(true); o.dots.matrix.copy(o.group.matrixWorld); o.dots.matrixWorldNeedsUpdate = true
+        const u = (o.dots.material as THREE.ShaderMaterial).uniforms; u.k.value = (0.55 * ease(-0.3, -0.01, d) + 0.45 * ease(0, 0.3, told)) * (1 - gone); u.px.value = v.h * Math.min(devicePixelRatio, 2) / (v.fov * v.h / v.w)
       }
-      if (o.dots.visible) { // they aim for where the object will be, not where it is
-        set(1); o.hang.updateMatrixWorld(true); o.dots.matrix.copy(o.group.matrixWorld); o.dots.matrixWorldNeedsUpdate = true
-        const u = (o.dots.material as THREE.ShaderMaterial).uniforms; u.k.value = Math.min(o.come, 1 - gone); u.px.value = v.h * Math.min(devicePixelRatio, 2) / (v.fov * v.h / v.w)
-      }
-      set(Math.max(0.001, o.pop * shrink))
-      for (const p of o.parts) p.holder.position.copy(p.away).multiplyScalar(apart * 0.45)
-      o.update(near ? read : d < 0 ? 0 : 1, clock, apart)
-      if (apart > 0 && o.pop > 0.01) { this.flash.position.copy(o.hang.position); this.flash.intensity = apart * 9 }
     })
   }
 }

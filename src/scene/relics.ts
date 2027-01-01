@@ -37,14 +37,14 @@ function setu(): Relic {
   const steps = [0x6e6878, 0x8b8593, 0xa8a2ac, 0xc6c0c4, 0xe0dad8, 0xf6f0e6].map(c => new THREE.Color(c))
   group.add(new THREE.Mesh(block(1.7, 1.25, 110, -0.16, hill, y => y < -0.1 ? steps[0].clone().multiplyScalar(0.4) : steps[Math.min(5, Math.max(0, Math.floor(y * 11)))]), std(0xffffff, 0.75, 0, { vertexColors: true, flatShading: true })))
   const over = (a: number[][]) => a.map(([x, z]) => [x, hill(x, z) + 0.05, z]), fill = (a: number[][]) => a.flatMap(([x, z], i) => i ? [0.25, 0.5, 0.75, 1].map(k => [a[i - 1][0] + (x - a[i - 1][0]) * k, a[i - 1][1] + (z - a[i - 1][1]) * k]) : [[x, z]])
-  const main = line(over(fill([[-0.8, 0.45], [-0.45, 0.2], [-0.1, 0.02]])), 0.014, lamp(0x24212c)), lost = line(over(fill([[-0.1, 0.02], [0.3, -0.1], [0.78, -0.42]])), 0.007, lamp(0x6b6573))
+  const main = line(over(fill([[-0.8, 0.45], [-0.45, 0.2], [-0.1, 0.02]])), 0.014, lamp(0x24212c)), lost = line(over(fill([[-0.1, 0.02], [0.3, -0.1], [0.78, -0.42]])), 0.014, lamp(0x24212c))
   const way = line(over(fill([[-0.45, 0.2], [-0.2, 0.42], [0.25, 0.46], [0.55, 0.15], [0.78, -0.42]])), 0.018, lamp(0xffb845))
   const stop = put(new THREE.Mesh(new THREE.OctahedronGeometry(0.075), lamp(0xff5a2c)), -0.02, hill(0, 0) + 0.16, 0)
   const pin = put(new THREE.Group(), 0.78, hill(0.78, -0.42), -0.42); pin.add(put(new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.2, 20).rotateX(Math.PI), gold), 0, 0.13, 0), put(new THREE.Mesh(new THREE.SphereGeometry(0.062, 20, 14), gold), 0, 0.25, 0))
   group.add(main, lost, way, stop, pin); group.scale.setScalar(0.95); group.rotation.x = 0.55
   return { group, update(t, clock) {
-    draw(main, 0.15 + ease(0, 0.25, t)); stop.scale.setScalar(ease(0.2, 0.32, t) * (1 + Math.sin(clock * 5) * 0.12)); stop.rotation.y = clock; lost.visible = t < 0.5
-    draw(way, ease(0.45, 0.8, t)); pin.scale.setScalar(0.6 + 0.4 * ease(0.75, 0.85, t))
+    draw(main, ease(0.1, 0.24, t)); draw(lost, ease(0.22, 0.32, t)); stop.scale.setScalar(ease(0.36, 0.44, t) * (1 + Math.sin(clock * 5) * 0.12)); stop.rotation.y = clock; lost.visible = t < 0.42
+    draw(way, ease(0.66, 0.84, t)); pin.scale.setScalar(0.6 + 0.4 * ease(0.8, 0.88, t))
   } }
 }
 
@@ -62,7 +62,7 @@ function sre(): Relic {
   const rings = [0, 1, 2].map(i => { const r = new THREE.Mesh(new THREE.TorusGeometry(0.2 + i * 0.15, 0.011, 8, 60, Math.PI * 0.8).rotateZ(Math.PI * 0.1), new THREE.MeshBasicMaterial({ color: 0xffc15c, transparent: true })); r.rotation.x = -0.9; group.add(r); return r })
   const c = new THREE.Color()
   return { group, update(t, clock) {
-    const bad = ease(0.1, 0.25, t) * (1 - ease(0.72, 0.9, t)), heard = ease(0.4, 0.5, t) * (1 - ease(0.85, 0.95, t))
+    const bad = ease(0.18, 0.27, t) * (1 - ease(0.68, 0.82, t)), heard = ease(0.5, 0.56, t) * (1 - ease(0.66, 0.74, t))
     units[3].position.z = bad * 0.42; units[3].rotation.y = bad * Math.sin(clock * 23) * 0.006
     lights.forEach((l, i) => { for (let k = 0; k < 14; k++) { const on = Math.sin(clock * (2 + k % 5) + k * 7 + i * 3) > -0.2; l.setColorAt(k, i === 3 && bad > 0.1 ? c.copy(HOT).multiplyScalar(0.45 + 0.55 * Math.sin(clock * 9) ** 2) : on ? GOLD : DIM) } l.instanceColor!.needsUpdate = true })
     rings.forEach((r, i) => { const w = (clock * 0.7 + i / 3) % 1; r.position.set(0.1, 0.13 + w * 0.06, 0.86 + w * 0.3); r.scale.setScalar(0.6 + w * 0.5); r.material.opacity = heard * Math.sin(w * Math.PI) })
@@ -83,7 +83,7 @@ function pen(): Relic {
     put(new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.03, 0.17, 32), ink), 0, 0.185, 0), put(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.004, 0.24, 12), gold), 0, -0.02, 0), put(box(0.1, 0.2, 0.02, ink, 0.01), 0, 0.68, 0.08), put(box(0.022, 0.42, 0.03, gold, 0.01), 0.1, 0.78, 0))
   const face = put(new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.03), lamp(0xffc15c)), 0, 0.72, 0.0915); body.add(face); group.add(body)
   return { group, update(t, clock) {
-    const s = Math.min(3, Math.floor(t * 4)), f = t * 4 - s, dip = Math.sin(Math.min(1, f * 1.15) * Math.PI), to = spots[s].position, from = spots[Math.max(0, s - 1)].position, k = ease(0, 0.35, f)
+    const u = Math.min(1, Math.max(0, (t - 0.36) / 0.34)) * 4, s = Math.min(3, Math.floor(u)), f = u - s, dip = Math.sin(Math.min(1, f * 1.15) * Math.PI), to = spots[s].position, from = spots[Math.max(0, s - 1)].position, k = ease(0, 0.35, f)
     body.position.set(from.x + (to.x - from.x) * k, 0.22 - dip * 0.34 + Math.sin(clock * 1.3) * 0.012, from.z + (to.z - from.z) * k); body.rotation.z = -0.16 + dip * 0.1; face.scale.x = 0.3 + 0.7 * dip
     spots.forEach((o, i) => { const on = i < s || (i === s && f > 0.45); o.scale.setScalar(on ? 1 + Math.sin(clock * 2 + i) * 0.06 : 0.001) })
   } }
@@ -102,8 +102,8 @@ function lens(): Relic {
   const grip = put(new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.46, 8, 20), ink), 0.47, -0.47, 0); grip.rotation.z = Math.PI / 4; glass.add(grip)
   group.add(plate, ...code, bug, glass)
   return { group, update(t, clock) {
-    const k = ease(0.15, 0.6, t), x = 0.62 - 0.62 * k; glass.position.set(x + Math.sin(clock * 0.9) * 0.015, 0.34 - 0.34 * k, 0.42); glass.rotation.y = -0.25 + 0.2 * k
-    shell.emissiveIntensity = ease(0.35, 0.6, t) * (0.62 + 0.12 * Math.sin(clock * 3)); bug.position.y = Math.sin(clock * 7) * 0.006 * k
+    const k = ease(0.3, 0.55, t), x = 0.62 - 0.62 * k; glass.position.set(x + Math.sin(clock * 0.9) * 0.015, 0.34 - 0.34 * k, 0.42); glass.rotation.y = -0.25 + 0.2 * k
+    shell.emissiveIntensity = ease(0.5, 0.64, t) * (0.62 + 0.12 * Math.sin(clock * 3)); bug.position.y = Math.sin(clock * 7) * 0.006 * k
   } }
 }
 
@@ -114,7 +114,7 @@ function cube(): Relic {
   for (let i = 0; i < n ** 3; i++) cells.setColorAt(i, ramp[Math.floor(val(i) * 4.99)])
   group.add(cells); group.rotation.x = 0.42
   return { group, update(t, _, burst) {
-    const a = ease(0.12, 0.38, t) * (1 - ease(0.45, 0.58, t)), b = ease(0.5, 0.75, t)
+    const a = ease(0.34, 0.46, t) * (1 - ease(0.52, 0.62, t)), b = ease(0.64, 0.8, t)
     for (let i = 0; i < n ** 3; i++) {
       const x = i % n, y = Math.floor(i / n) % n, z = Math.floor(i / n / n), o = (q: number, gap: number) => (q - 1.5) * (0.25 + gap + burst * 0.2)
       cells.setMatrixAt(i, m.setPosition(o(x, a * 0.14), o(y, b * 0.12) + b * 0.02, o(z, 0) + (y === 2 ? b * 0.5 : 0)))
@@ -134,7 +134,7 @@ function dune(): Relic {
   const plan = new THREE.PlaneGeometry(1.7, 1.25, 26, 19).rotateX(-Math.PI / 2), p = plan.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, h(p.getX(i), p.getZ(i)) - 0.004)
   const wires = new THREE.LineSegments(new THREE.WireframeGeometry(plan), new THREE.LineBasicMaterial({ color: 0xf0a83c, transparent: true, opacity: 0.55 }))
   const moon = new THREE.Mesh(new THREE.SphereGeometry(0.11, 32, 20), lamp(0xffc15c)); group.add(new THREE.Mesh(solid, mat), wires, moon); group.scale.setScalar(0.85); group.rotation.x = 0.42
-  return { group, update(t, clock) { cut.value = -0.55 + 0.72 * ease(0, 0.9, t) + Math.sin(clock * 0.7) * 0.012; moon.position.set(0.35 - t * 0.9, 0.62 + Math.sin(t * Math.PI) * 0.14, -0.35) } }
+  return { group, update(t, clock) { cut.value = -0.55 + 0.72 * ease(0.2, 0.84, t) + Math.sin(clock * 0.7) * 0.012; moon.position.set(0.35 - t * 0.9, 0.62 + Math.sin(t * Math.PI) * 0.14, -0.35) } }
 }
 
 /** In the order of the first six projects in content.ts. */

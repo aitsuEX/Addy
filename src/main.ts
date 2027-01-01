@@ -1,8 +1,7 @@
 import '@fontsource/redaction/latin-400.css'
 import '@fontsource/schibsted-grotesk/latin-400.css'
 import './style.css'
-import { me, projects, type Project } from './content.ts'
-import { play, setSound } from './sound.ts'
+import { me, projects } from './content.ts'
 import { placeOf } from './descent.ts'
 import { LAST, STRINGS, stringAt, viewAt, type View } from './scene/world.ts'
 import type { Gravity } from './scene/gravity.ts'
@@ -16,25 +15,26 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
 const canvas = $<HTMLCanvasElement>('#scene'), main = $('main')
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 let gravity: Gravity | undefined, relics: Relics | undefined, galaxy: Galaxy | undefined
-let still = calm.matches, dirty = true, sound = false
+let still = calm.matches, dirty = true
 
 /* ---------- the words, in reading order ---------- */
 
 const stops = projects.slice(0, STRINGS)
 const links = (a: [string | undefined, string][]) => a.filter(([href]) => href).map(([href, textContent]) => el('a', { href: href!, textContent }))
-const ROWS: [keyof Project, string][] = [['problem', 'The problem.'], ['part', 'My part.'], ['how', 'How it works.'], ['hard', 'What was hard.'], ['change', 'What I’d change.']]
+// each word is its own piece, so a line can be told at the speed you scroll
+const told = (line: string) => line.split(' ').flatMap((w, i) => [i ? ' ' : '', el('span', { textContent: w })])
 
 const hero = el('section', { className: 'stop hero' }, el('div', { className: 'pin' }, el('h1', { textContent: me.intro }), el('p', { className: 'cue', textContent: 'Scroll' })))
 
 const cards = stops.map(p => {
   const last = links([[p.live, 'Open the live demo'], [p.code, 'Code on GitHub']])
-  const steps = [el('p', { className: 'step on', textContent: p.tag }), ...ROWS.filter(([k]) => p[k]).map(([k, t]) => el('p', { className: 'step' }, el('b', { textContent: t }), ' ' + p[k])), ...(last.length ? [el('p', { className: 'step go' }, ...last)] : [])]
+  const steps = [el('p', { className: 'step on', textContent: p.tag }), ...(p.story ?? []).map(l => el('p', { className: 'step line' }, ...told(l))), ...(last.length ? [el('p', { className: 'step go' }, ...last)] : [])]
   const s = el('section', { id: p.id, className: 'stop project' }, el('div', { className: 'pin' }, el('div', { className: 'words' }, el('h2', { textContent: p.name }), el('div', { className: 'steps' }, ...steps))))
   s.style.setProperty('--steps', String(steps.length - 1))
   return s
 })
 const list = el('section', { id: 'projects', className: 'stop list' }, el('div', { className: 'pin' }, el('h2', { textContent: 'Everything so far' }),
-  el('ul', {}, ...projects.map((p, i) => el('li', {}, el('h3', {}, i < STRINGS ? el('a', { href: '#' + p.id, textContent: p.name }) : p.name), el('p', { textContent: i < STRINGS ? p.tag : p.how ?? p.tag }),
+  el('ul', {}, ...projects.map((p, i) => el('li', {}, el('h3', {}, i < STRINGS ? el('a', { href: '#' + p.id, textContent: p.name }) : p.name), el('p', { textContent: i < STRINGS ? p.tag : p.about ?? p.tag }),
     el('p', { className: 'go' }, ...[[p.live, 'Live'], [p.code, 'Code']].filter(([h]) => h).map(([href, t]) => el('a', { href, textContent: t, ariaLabel: `${p.name}: ${t}` }))))))))
 const end = el('section', { id: 'hire', className: 'stop end' }, el('div', { className: 'pin' }, el('div', { className: 'words' }, el('h2', { textContent: 'hire me lol' }), el('p', { textContent: 'You fell in. That circle is everything you passed.' }),
   el('p', { className: 'go' }, ...links([[me.email && `mailto:${me.email}`, me.email], [me.github, 'GitHub'], [me.resume, 'Résumé'], ['#top', 'Climb back out']])))))
@@ -43,12 +43,11 @@ const sections = [hero, ...cards, list, end]
 
 /* ---------- menu ---------- */
 
-const motionButton = el('button', { type: 'button', onclick: () => { still = !still; labels(); layout() } })
-const soundButton = el('button', { type: 'button', onclick: async () => { sound = !sound; await setSound(sound); labels(); if (sound) stops.forEach((_, i) => setTimeout(() => pluck(i), i * 55)) } })
-const labels = () => { motionButton.textContent = `Motion ${still ? 'off' : 'on'}`; soundButton.textContent = `Sound ${sound ? 'on' : 'off'}`; document.body.classList.toggle('still', still) }
+const motionButton = el('button', { type: 'button', onclick: () => setStill(!still) })
+const labels = () => { motionButton.textContent = `Motion ${still ? 'off' : 'on'}`; document.body.classList.toggle('still', still) }
 $('#home').textContent = `${me.first} ${me.last}`
 $('#menu').append(el('a', { href: '#projects', textContent: 'Projects' }), ...(me.resume ? [el('a', { href: me.resume, textContent: 'Résumé' })] : []), el('a', { href: '#hire', textContent: 'hire me lol' }))
-$('#quiet').append(soundButton, motionButton)
+$('#quiet').append(motionButton)
 labels()
 
 /* ---------- scrolling through the galaxy ---------- */
@@ -66,13 +65,15 @@ function scrolled() {
   if (i !== shown) {
     shown = i; step = -1
     sections.forEach((e, k) => e.classList.toggle('here', k === i))
-    if (i >= 1 && i <= STRINGS) pluck(i - 1)
   }
   end.classList.toggle('in', still || p.s > sections.length - 0.45)
   const card = cards[i - 1]; if (!card) return
   card.classList.toggle('leaving', p.leaving)
-  // one thing at a time: the name first, then each line arrives from further in and the last one passes you by
+  // one thing at a time: the name first, then the story, a line at a time and word by word
   const all = [...card.querySelectorAll('.step')], n = Math.min(all.length - 1, Math.floor(p.read * all.length))
+  const words = all[n].querySelectorAll('span'), upto = (p.read * all.length - n) * 1.7 * words.length
+  words.forEach((w, k) => w.classList.toggle('said', k < upto))
+  card.classList.toggle('telling', n > 0)
   if (n !== step) {
     step = n
     all.forEach((e, k) => { e.classList.toggle('on', k === n); e.classList.toggle('past', k < n) })
@@ -88,7 +89,7 @@ main.addEventListener('focusin', e => {
 
 /* ---------- touching the scene ---------- */
 
-function pluck(i: number, force = 0.62) { gravity?.pluck(i, still ? 0 : force); play(i, 0.4 + force); dirty = true }
+function pluck(i: number, force = 0.62) { gravity?.pluck(i, still ? 0 : force); dirty = true }
 // Drag the galaxy or an object to turn it, or the black hole to tilt it. Up and down still scrolls on touch screens.
 const tilt = { vx: 0, vy: 0 }, turn = { v: 0 }
 let held: { x: number; y: number } | null = null, over = -1
@@ -149,9 +150,12 @@ function frame(ms: number) {
   if (slow.n === 50) {
     const avg = slow.sum / 50; slow = { n: 0, sum: 0 }
     if (avg > 0.04 && g.quality > 0.45) { g.quality *= 0.75; g.resize(innerWidth, innerHeight) }
-    else if (avg > 0.12) { still = true; labels(); layout() }
+    else if (avg > 0.12) setStill(true)
   }
 }
+
+/** The page is much shorter with motion off, so stay with the section being read. */
+function setStill(on: boolean) { const i = shown; still = on; labels(); measure(); if (i > 0) scrollTo({ top: marks[i].top, behavior: 'instant' }); layout() }
 
 let wide = 0
 function layout() {
@@ -162,7 +166,7 @@ function layout() {
 }
 addEventListener('resize', layout)
 document.addEventListener('visibilitychange', () => { if (!document.hidden) wake() })
-calm.addEventListener('change', () => { still = calm.matches; labels(); layout() })
+calm.addEventListener('change', () => setStill(calm.matches))
 
 layout()
 if (location.hash.length > 1) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' }) // the sections did not exist when the browser first looked

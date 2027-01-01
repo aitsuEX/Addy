@@ -2,7 +2,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { LAST, STRING_Z, onPlane, project, stringAt, stringX, viewAt } from '../src/scene/world.ts'
 import { placeOf } from '../src/descent.ts'
-import { pluckSamples } from '../src/sound.ts'
 import { projects } from '../src/content.ts'
 
 for (const [w, h] of [[1920, 1080], [390, 844], [1024, 768]]) for (const s of [6.5, 6.6]) {
@@ -28,17 +27,9 @@ test('scrolling only ever goes forward, visits every stop and reads each to the 
   assert.deepEqual([...seen.keys()], [0, 1, 2, 3]); assert.ok([...seen.values()].every(r => r === 1)); assert.equal(last, 4)
 })
 
-test('a string sounds at its own pitch and dies away', () => {
-  const a = pluckSamples(110, 44100), n = 401 // one wave of 110 Hz
-  let same = 0, half = 0
-  for (let i = 20000; i < 22000; i++) { same += a[i] * a[i + n]; half += a[i] * a[i + (n >> 1)] }
-  assert.ok(same > half && same > 0)
-  const loud = (s: number) => a.slice(s, s + 2000).reduce((k, x) => k + x * x, 0)
-  assert.ok(loud(a.length - 2000) < loud(0) * 0.1)
-})
-
 test('every project can be opened by its address', () => {
   assert.equal(new Set(projects.map(p => p.id)).size, projects.length)
+  for (const p of projects.slice(0, 6)) assert.equal(p.story?.length, 4, `${p.name}: the objects act out four lines`)
   for (const p of projects) {
     assert.match(p.id, /^[a-z0-9-]+$/); assert.ok(!['projects', 'hire', 'top'].includes(p.id))
     for (const l of [p.live, p.code]) if (l) assert.equal(new URL(l).protocol, 'https:')
