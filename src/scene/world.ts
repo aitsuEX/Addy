@@ -1,6 +1,5 @@
 // Measurements of the world, in units of the black hole's own radius. z is up, the hole sits at 0,0,0.
-export const BOARD_Z = -3.5
-export const STRING_Z = BOARD_Z + 0.3
+export const STRING_Z = -3.2
 export const STRINGS = 6
 export const stringX = (i: number) => (i - 2.5) * 2.05
 
@@ -19,18 +18,19 @@ export function fovFor(aspect: number) {
   return 0.66 + t * (0.765 * 1.5 - 0.66)
 }
 
-/* The way down: [where we stand], [which way we look]. Six project stops sit between the opening and the list;
-   after the list we fall in, turn round, and see everything we passed squeezed into one circle of sky. */
+/* The way down: [where we stand], [which way we look]. Six project stops sit between the opening and the list, always
+   facing the hole, so each object comes straight out of it. After the list we fall in, turn round, and see everything
+   we passed squeezed into one circle of sky. */
 const DOWN: [V3, V3][] = [
-  [[2.6, -20.5, -1.25], [-3.5, 20.5, 0.5]],
-  [[-1.3, -17.6, -1.7], [1.6, 17.6, 0.5]],
-  [[1.5, -15.3, -1.75], [-1.9, 15.3, 0.7]],
-  [[-1.3, -13, -1.85], [1.5, 13, 0.8]],
-  [[1.3, -10.9, -1.95], [-1.5, 10.9, 0.9]],
-  [[-1, -9, -2.05], [1, 9, 1]],
-  [[0.9, -7.3, -2.1], [-0.9, 7.3, 1.1]],
-  [[0, -5.4, -1.9], [0, 5.4, 1.3]],
-  [[0, -2, -0.4], [-0.5, 1, 0.1]],
+  [[0, -38, -0.6], [0, 38, -0.9]],
+  [[0, -34, -0.7], [0, 34, -0.5]],
+  [[0, -32, -0.8], [0, 32, -0.4]],
+  [[0, -30, -0.9], [0, 30, -0.3]],
+  [[0, -28, -1], [0, 28, -0.2]],
+  [[0, -26, -1.1], [0, 26, -0.1]],
+  [[0, -24, -1.2], [0, 24, 0]],
+  [[0, -6.6, -1.6], [0, 6.6, 1.2]],
+  [[0, -2.1, -0.42], [-0.5, 1, 0.1]],
   [[0, -1.016, 0], [0.22, -1, 0]],
 ]
 export const LAST = DOWN.length - 1
@@ -40,9 +40,11 @@ export function viewAt(s: number, w: number, h: number): View {
   const c = Math.min(LAST, Math.max(0, s)), i = Math.min(LAST - 1, Math.floor(c)), t = c - i
   const upright = w <= h
   const key = (k: number, j: 0 | 1) => { if (upright && j && k >= LAST) return unit([0, -1, -0.24]); const a = DOWN[Math.min(LAST, Math.max(0, k))][j]; return j ? unit(a) : a }
-  const curve = (j: 0 | 1) => [0, 1, 2].map(n => { // Catmull-Rom
-    const [a, b, d, e] = [key(i - 1, j)[n], key(i, j)[n], key(i + 1, j)[n], key(i + 2, j)[n]]
-    return b + 0.5 * t * (d - a + t * (2 * a - 5 * b + 4 * d - e + t * (3 * (b - d) + e - a)))
+  // stops are unevenly spaced, so no slope may exceed twice the gentler side: the camera can never overshoot
+  const slope = (a: number, b: number) => a * b <= 0 ? 0 : Math.sign(a) * Math.min(Math.abs(a + b) / 2, 2 * Math.abs(a), 2 * Math.abs(b))
+  const curve = (j: 0 | 1) => [0, 1, 2].map(n => {
+    const [a, b, d, e] = [key(i - 1, j)[n], key(i, j)[n], key(i + 1, j)[n], key(i + 2, j)[n]], g = d - b, m = slope(b - a, g), o = slope(g, e - d)
+    return b + t * (m + t * (3 * g - 2 * m - o + t * (m + o - 2 * g)))
   }) as V3
   const fwd = unit(curve(1)), right = unit(cross(fwd, [0, 0, 1]))
   return { w, h, fov: fovFor(w / h), at: curve(0), fwd, right, up: cross(right, fwd) }

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { viewAt, type View } from './world.ts'
 import { DOWN, FINAL, SHADE, TRACE, UPSAMPLE, VERT } from './shaders.ts'
 
-const THICK = [0.115, 0.1, 0.085, 0.07, 0.055, 0.045]
+const THICK = [0.034, 0.03, 0.026, 0.022, 0.018, 0.015]
 const GLOW = [0, 0.05, 0.08, 0.05, 0.06, 0.06] // share of each blur size, small to large; FINAL holds the last one
 
 type Level = { trace: THREE.WebGLRenderTarget; lit: THREE.WebGLRenderTarget; blur: THREE.WebGLRenderTarget[]; rise: THREE.WebGLRenderTarget[] }
@@ -12,7 +12,6 @@ export class Gravity {
   view: View = viewAt(0, 1, 1)
   /** Disc tilt, pulled around by dragging. */
   tilt = { x: 0, y: 0 }
-  foot = new THREE.Vector4(0, 0, 1, 0)
   dim = 1
   quality = 1
   private base = 1
@@ -27,7 +26,7 @@ export class Gravity {
   private mats
   private maxPixels: number
 
-  constructor(canvas: HTMLCanvasElement, tex: { sky: THREE.Texture; soft: THREE.Texture; disc: THREE.Texture; wood: THREE.Texture }, maxPixels: number) {
+  constructor(canvas: HTMLCanvasElement, tex: { sky: THREE.Texture; disc: THREE.Texture }, maxPixels: number) {
     this.maxPixels = maxPixels
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
     if (!this.renderer.extensions.has('EXT_color_buffer_float') && !this.renderer.extensions.has('EXT_color_buffer_half_float')) throw new Error('no float render targets')
@@ -40,7 +39,7 @@ export class Gravity {
     const v3 = () => new THREE.Vector3(), cam = { uCam: v3(), uRes: new THREE.Vector2(), uFov: 1 }
     this.mats = {
       trace: make(TRACE, { ...cam, uRight: v3(), uUp: v3(), uFwd: v3(), uN: v3(), uE1: v3(), uE2: v3(), uSteps: 170 }),
-      shade: make(SHADE, { ...cam, uCam: v3(), uRes: new THREE.Vector2(), g0: null, g1: null, g2: null, g3: null, tSky: tex.sky, tSoft: tex.soft, tDisc: tex.disc, tWood: tex.wood, uTime: 0, uFoot: this.foot, uString: THICK.map(() => new THREE.Vector4()) }),
+      shade: make(SHADE, { ...cam, uCam: v3(), uRes: new THREE.Vector2(), g0: null, g1: null, g2: null, g3: null, tSky: tex.sky, tDisc: tex.disc, uTime: 0, uString: THICK.map(() => new THREE.Vector4()) }),
       down: make(DOWN, { t: null, px: new THREE.Vector2(), uRes: new THREE.Vector2() }),
       up: make(UPSAMPLE, { t: null, own: null, px: new THREE.Vector2(), uRes: new THREE.Vector2(), k: 0 }),
       final: make(FINAL, { t: null, tGlow: null, uRes: new THREE.Vector2(), uDim: 1 }),

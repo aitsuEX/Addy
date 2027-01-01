@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BOARD_Z, LAST, STRING_Z, onPlane, project, stringAt, stringX, viewAt } from '../src/scene/world.ts'
+import { LAST, STRING_Z, onPlane, project, stringAt, stringX, viewAt } from '../src/scene/world.ts'
 import { placeOf } from '../src/descent.ts'
 import { pluckSamples } from '../src/sound.ts'
 import { projects } from '../src/content.ts'
@@ -8,7 +8,7 @@ import { projects } from '../src/content.ts'
 for (const [w, h] of [[1920, 1080], [390, 844], [1024, 768]]) for (const s of [0, 1.4]) {
   const v = viewAt(s, w, h)
   test(`screen and world agree at ${w}x${h}, ${s} stops down`, () => {
-    const [x, y] = project([0.5, -12, BOARD_Z], v)!, q = onPlane(x, y, BOARD_Z, v)!
+    const [x, y] = project([0.5, -12, STRING_Z], v)!, q = onPlane(x, y, STRING_Z, v)!
     assert.ok(Math.hypot(q[0] - 0.5, q[1] + 12) < 1e-6)
     for (let i = 0; i < 6; i++) { const [a, b] = project([stringX(i), -12, STRING_Z], v)!; assert.equal(stringAt(a, b, v) + 0, i) }
     assert.equal(stringAt(w / 2, 10, v), -1)

@@ -6,7 +6,7 @@
 export type Project = {
   id: string            // short name for the web address, lower case, no spaces
   name: string
-  tag: string           // small line above the title
+  tag: string           // small line under the title
   problem?: string
   part?: string
   how?: string
@@ -27,45 +27,45 @@ export const me = {
 
 export const projects: Project[] = [
   {
-    id: 'sanjeevani-setu', name: 'Sanjeevani Setu', tag: 'prototype / Smart India Hackathon problem 26002',
+    id: 'sanjeevani-setu', name: 'Sanjeevani Setu', tag: 'A prototype for Smart India Hackathon problem 26002',
     problem: 'Deliveries in North East India get cut off by rain, slopes and incidents.',
     part: 'The frontend and the simulation.',
     how: 'Rain, slope, incidents and history become a risk score that explains itself, then a main or alternate route on the map. It runs on sample data.',
     live: 'https://sanjeevnisetu.netlify.app', code: 'https://github.com/aitsuEX/Sanjeevni-Setu',
   },
   {
-    id: 'sre-0', name: 'SRE-0', tag: 'team project / third runner-up, EchoSphere Agora, Delhi',
+    id: 'sre-0', name: 'SRE-0', tag: 'Team project, third runner-up at EchoSphere Agora in Delhi',
     problem: 'When a server breaks at 3 am, someone has to read, decide and type, all at once.',
     how: 'You talk to it about the incident. It calls tools, waits for a human to approve, and can walk a change back. The rollback is simulated.',
     code: 'https://github.com/aitsuEX/SRE-0',
   },
   {
-    id: 'soil-pen', name: 'Soil pen', tag: 'group project / semester build',
+    id: 'soil-pen', name: 'Soil pen', tag: 'Group semester project',
     problem: 'One soil reading says very little about a whole field.',
     how: 'A moisture probe and an ESP32 board take readings around the field, average them by location, then score crops with weighted rules.',
     code: 'https://github.com/aitsuEX/Adaptive-soil-Intelligence-System',
   },
   {
-    id: 'buglens', name: 'BugLens', tag: 'team project / track winner, CodeApex, VIT Pune',
+    id: 'buglens', name: 'BugLens', tag: 'Team project, track winner at CodeApex, VIT Pune',
     problem: 'A bug report rarely says where the bug lives.',
     part: 'The first investigation planner, its connection to the report flow with tests, and the health check.',
     how: 'It reads the report, looks at past issues and likely code, runs tests, then writes up what is a fact and what is a guess.',
     code: 'https://github.com/kushalk-hub/BugLens',
   },
   {
-    id: 'student-analytics', name: 'Student analytics', tag: 'solo project / Oracle, OLAP',
+    id: 'student-analytics', name: 'Student analytics', tag: 'Solo project with Oracle and OLAP',
     problem: 'A mark sheet shows one number at a time.',
     part: 'All of it.',
     how: 'Results sit in an Oracle database and can be sliced from several directions with OLAP queries.',
   },
   {
-    id: 'dune', name: 'Dune', tag: 'unfinished / offline assistant',
+    id: 'dune', name: 'Dune', tag: 'An offline assistant, unfinished',
     problem: 'I forget deadlines.',
     part: 'All of it, so far.',
     how: 'An assistant that stays on your own computer, knows your tasks and goals, and says what to do today.',
   },
-  { id: 'algorithmlab', name: 'AlgorithmLab', tag: 'team project / object-oriented programming', how: 'A 3D lab for learning algorithms.', live: 'https://algorithmlab.netlify.app' },
-  { id: 'circuit-agent', name: 'Circuit Agent', tag: 'team project', how: 'Checks a circuit board against its documents. The demo takes about a minute to wake up.', live: 'https://odyssey-mit-alandi-expo.onrender.com' },
-  { id: 'campusplus', name: 'CampusPlus', tag: 'team project / first year', how: 'Finds an empty classroom by comparing room and faculty timetables.' },
-  { id: 'sprinkler', name: 'Quadcopter sprinkler', tag: 'team project / first year', how: 'A quadcopter that carries a sprinkler, made with cardboard and a plastic bottle.' },
+  { id: 'algorithmlab', name: 'AlgorithmLab', tag: 'Team project, object-oriented programming', how: 'A 3D lab for learning algorithms.', live: 'https://algorithmlab.netlify.app' },
+  { id: 'circuit-agent', name: 'Circuit Agent', tag: 'Team project', how: 'Checks a circuit board against its documents. The demo takes about a minute to wake up.', live: 'https://odyssey-mit-alandi-expo.onrender.com' },
+  { id: 'campusplus', name: 'CampusPlus', tag: 'Team project, first year', how: 'Finds an empty classroom by comparing room and faculty timetables.' },
+  { id: 'sprinkler', name: 'Quadcopter sprinkler', tag: 'Team project, first year', how: 'A quadcopter that carries a sprinkler, made with cardboard and a plastic bottle.' },
 ]

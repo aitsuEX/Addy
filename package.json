@@ -9,9 +9,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@fontsource/commit-mono": "^6.0.1",
     "@fontsource/redaction": "^6.0.0",
-    "@fontsource/redaction-35": "^6.0.0",
     "@fontsource/schibsted-grotesk": "^6.0.1",
     "three": "^0.188.0"
   },

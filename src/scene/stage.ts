@@ -1,48 +1,101 @@
 import * as THREE from 'three'
+import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js'
 import { makeRelics } from './relics.ts'
-import { ahead, project, viewAt, type V3, type View } from './world.ts'
+import { ahead, viewAt, type V3, type View } from './world.ts'
 
 const FAR = 2.9 // how far in front of each stop its object floats
+const GRAINS = 2400
 const ease = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
-/** The six project objects, hung along the neck. Each waits, opens up as you read, then falls into the hole. */
+/** Sparks that leave the disc, rush out and land on the object's surface. */
+function sparks(group: THREE.Group) {
+  const meshes: [THREE.Mesh, number][] = [], at = new Float32Array(GRAINS * 3), luck = new Float32Array(GRAINS * 4), p = new THREE.Vector3(), m = new THREE.Matrix4()
+  group.updateWorldMatrix(true, true); const home = group.matrixWorld.clone().invert()
+  group.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.computeBoundingSphere(); meshes.push([o, o.geometry.boundingSphere!.radius ** 2 * (o instanceof THREE.InstancedMesh ? o.count : 1)]) } })
+  const all = meshes.reduce((n, [, a]) => n + a, 0); let i = 0
+  meshes.forEach(([o, a], k) => {
+    const s = new MeshSurfaceSampler(o).build(), end = k === meshes.length - 1 ? GRAINS : Math.min(GRAINS, i + Math.round(GRAINS * a / all))
+    for (; i < end; i++) {
+      s.sample(p); if (o instanceof THREE.InstancedMesh) { o.getMatrixAt(i % o.count, m); p.applyMatrix4(m) }
+      p.applyMatrix4(o.matrixWorld).applyMatrix4(home).toArray(at, i * 3); for (let j = 0; j < 4; j++) luck[i * 4 + j] = Math.random()
+    }
+  })
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('luck', new THREE.BufferAttribute(luck, 4))
+  const dots = new THREE.Points(g, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 }, px: { value: 1 } },
+    vertexShader: /* glsl */ `attribute vec4 luck; uniform float k, px; varying vec4 c;
+      void main(){
+        float t = smoothstep(luck.z * .4, luck.z * .4 + .5, k), a = luck.x * 6.2832 + (1. - t) * 3., r = 2.6 + 3. * luck.y;
+        vec3 to = (modelMatrix * vec4(position, 1.)).xyz, from = vec3(cos(a) * r, sin(a) * r, .13 * sin(a) * r);
+        vec3 q = mix(from, to, t * t) + vec3(cos(a), 0., sin(a)) * sin(t * 3.1416) * (.15 + .5 * luck.w);
+        vec4 e = viewMatrix * vec4(q, 1.); gl_Position = projectionMatrix * e; gl_PointSize = clamp(px * (.006 + .012 * luck.w) / -e.z, 1., 14.);
+        c = vec4(mix(vec3(1., .62, .25), vec3(1., .93, .8), luck.w), smoothstep(0., .15, t) * (1. - smoothstep(.8, 1., k)) * .8);
+      }`,
+    fragmentShader: `varying vec4 c; void main(){ gl_FragColor = vec4(c.rgb, c.a * smoothstep(.5, .1, length(gl_PointCoord - .5))); }`,
+  }))
+  dots.frustumCulled = false; dots.matrixAutoUpdate = false
+  return dots
+}
+
+/** The six project objects. Each bursts out of the hole when you arrive, opens up as you read, then is pulled back in. */
 export class Relics {
   readonly scene = new THREE.Scene()
   readonly camera = new THREE.PerspectiveCamera()
-  /** Where the current object is, for the line that ties it to its text. */
-  spot: [number, number] | null = null
   /** Turned by hand. */
   spin = 0
-  private items = makeRelics().map(r => { const hang = new THREE.Group(), turn = new THREE.Group(); hang.add(turn); turn.rotation.x = Math.PI / 2; turn.add(r.group); this.scene.add(hang); return { ...r, hang, home: [0, 0, 0] as V3, size: 1, tilt: r.group.rotation.x } })
+  /** Where the pointer is, -1 to 1: the object leans toward it. */
+  lean = { x: 0, y: 0 }
+  private nod = { x: 0, y: 0 }
+  private flash = new THREE.PointLight(0xffb860, 0, 6)
+  private items = makeRelics().map(r => {
+    const hang = new THREE.Group(), turn = new THREE.Group(); hang.add(turn); turn.rotation.x = Math.PI / 2; turn.add(r.group); this.scene.add(hang)
+    r.update(0, 0, 0); const dots = sparks(r.group); this.scene.add(dots)
+    // every part gets a holder that can push it away from the middle
+    const parts = [...r.group.children].map(c => {
+      const mid = new THREE.Box3().setFromObject(c).getCenter(new THREE.Vector3()); r.group.worldToLocal(mid)
+      const holder = new THREE.Group(); holder.add(c); r.group.add(holder); return { holder, away: mid.lengthSq() > 0.002 ? mid.normalize() : new THREE.Vector3() }
+    })
+    return { ...r, hang, dots, parts, home: [0, 0, 0] as V3, size: 1, tilt: r.group.rotation.x, come: 0, pop: 0, v: 0 }
+  })
 
-  constructor() { this.camera.matrixAutoUpdate = false }
+  constructor() { this.camera.matrixAutoUpdate = false; this.scene.add(this.flash) }
 
-  /** Hang every object where its stop will show it: beside the words on wide screens, above them on upright ones. */
   place(w: number, h: number) {
     const tall = w <= h
-    this.items.forEach((o, i) => {
-      const v = viewAt(i + 1, w, h)
-      o.home = ahead(v, tall ? 0 : (i % 2 ? -0.2 : 0.2) * Math.min(1, w / h / 1.6), tall ? 0.16 * h / w : 0.01, FAR); o.size = tall ? 0.56 : 0.72
-    })
+    this.items.forEach((o, i) => { o.home = ahead(viewAt(i + 1, w, h), tall ? 0 : 0.045, (tall ? 0.06 : 0.05) * h / w, FAR); o.size = tall ? 0.6 : 0.68 })
   }
 
-  /** `s` is the place on the way down, `read` how far through that stop's text. Returns the shadow to cast. */
-  update(s: number, read: number, clock: number, v: View): [number, number, number, number] {
-    const c = this.camera, now = Math.round(s), shade: [number, number, number, number] = [0, 0, 1, 0]
-    c.fov = 2 * Math.atan(v.fov * v.h / v.w / 2) * 180 / Math.PI; c.aspect = v.w / v.h; c.near = 0.1; c.far = 60; c.updateProjectionMatrix()
+  /** `s` is the place on the way down, `read` how far through that stop's text. `dt` 0 means motion is off. */
+  update(s: number, read: number, clock: number, dt: number, v: View) {
+    const c = this.camera, now = Math.round(s), still = !dt
+    c.fov = 2 * Math.atan(v.fov * v.h / v.w / 2) * 180 / Math.PI; c.aspect = v.w / v.h; c.near = 0.1; c.far = 90; c.updateProjectionMatrix()
     c.matrix.makeBasis(new THREE.Vector3(...v.right), new THREE.Vector3(...v.up), new THREE.Vector3(...v.fwd).negate()).setPosition(...v.at); c.updateMatrixWorld(true)
-    this.spot = null
+    for (const k of ['x', 'y'] as const) this.nod[k] += (this.lean[k] - this.nod[k]) * (1 - Math.exp(-dt * 5))
+    this.flash.intensity = 0
     this.items.forEach((o, i) => {
-      const d = s - (i + 1), here = ease(-1.25, -0.35, d), gone = ease(0.28, 0.95, d); o.hang.visible = here > 0.01 && gone < 0.99
-      if (!o.hang.visible) return
+      const d = s - (i + 1), gone = ease(0.28, 0.95, d), due = d > -0.45
+      // the sparks set off first; the solid object springs out through them, past its place, and settles back
+      o.come = still ? +due : Math.min(1, Math.max(0, o.come + (due ? dt / 1.5 : -dt / 0.35)))
+      const goal = o.come > 0.42 ? 1 : 0
+      if (still) { o.pop = goal; o.v = 0 } else { o.v += ((goal - o.pop) * 110 - o.v * 9.5) * dt; o.pop = Math.max(0, o.pop + o.v * dt) }
+      o.hang.visible = o.pop > 0.01 && gone < 0.99; o.dots.visible = !still && due && o.come < 1 && gone < 0.5
+      if (!o.hang.visible && !o.dots.visible) return
       // falling in: faster and faster, and pulled long on the way, as tidal forces would
-      const k = gone * gone, [x, y, z] = o.home, long = 1 + k * 5
-      o.hang.position.set(x * (1 - k), y * (1 - k), z * (1 - k) + (1 - here) * -0.9 + Math.sin(clock * 0.9 + i * 2) * 0.03)
-      const size = o.size * (0.35 + 0.65 * here) * (1 - k * 0.55); o.hang.scale.set(size / Math.sqrt(long), size * long, size / Math.sqrt(long))
-      o.group.rotation.y = (i % 2 ? 0.4 : -0.4) + d * 0.9 + (now === i + 1 ? this.spin : 0) + Math.sin(clock * 0.35 + i) * 0.1
-      o.update(now === i + 1 ? read : d < 0 ? 0 : 1, clock)
-      if (now === i + 1) { this.spot = gone < 0.3 ? project(o.hang.position.toArray() as V3, v) : null; shade[0] = o.hang.position.x; shade[1] = o.hang.position.y; shade[2] = 0.8 * size; shade[3] = 0.72 * here * (1 - gone) }
+      const k = gone * gone, long = 1 + k * 5, near = now === i + 1, apart = 1 - ease(0.42, 0.95, o.come)
+      o.group.rotation.y = (i % 2 ? 0.45 : -0.45) + d * 0.9 + (near ? this.spin : 0) + this.nod.x * 0.35 + Math.sin(clock * 0.35 + i) * 0.1 - apart * 1.6
+      o.group.rotation.x = o.tilt + this.nod.y * 0.22
+      const set = (pop: number) => {
+        const f = (1 - k) * (1 - (1 - pop) * 0.3), size = o.size * Math.min(1.25, pop) * (1 - k * 0.55)
+        o.hang.position.set(o.home[0] * f, o.home[1] * f, o.home[2] * f + Math.sin(clock * 0.9 + i * 2) * 0.02); o.hang.scale.set(size / Math.sqrt(long), size * long, size / Math.sqrt(long))
+      }
+      if (o.dots.visible) { // they aim for where the object will be, not where it is
+        set(1); o.hang.updateMatrixWorld(true); o.dots.matrix.copy(o.group.matrixWorld); o.dots.matrixWorldNeedsUpdate = true
+        const u = (o.dots.material as THREE.ShaderMaterial).uniforms; u.k.value = o.come; u.px.value = v.h * Math.min(devicePixelRatio, 2) / (v.fov * v.h / v.w)
+      }
+      set(Math.max(0.001, o.pop))
+      for (const p of o.parts) p.holder.position.copy(p.away).multiplyScalar(apart * 0.45)
+      o.update(near ? read : d < 0 ? 0 : 1, clock, apart)
+      if (apart > 0 && o.pop > 0.01) { this.flash.position.copy(o.hang.position); this.flash.intensity = apart * 9 }
     })
-    return shade
   }
 }
