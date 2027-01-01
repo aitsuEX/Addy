@@ -32,6 +32,10 @@ void main(){
   float h2 = dot(c, c);
   int discs = 0, strings = 0; float rank = 0., state = 0.;
   g0 = vec4(1e3, 0., 0., 0.); g1 = vec4(0.); g2 = vec4(0.); g3 = vec4(0., 0., 1e3, 0.);
+  if (r0 > 55.) { // far away light runs straight: skip to where it starts to bend, or straight to the sky
+    float b = dot(p, v), q = b * b - r0 * r0 + 3025.; if (q < 0. || b > 0.) { g3.xy = oct(v); return; }
+    p += v * (-b - sqrt(q));
+  }
   float r2 = dot(p, p); vec3 a = -1.5 * h2 * p / (r2 * r2 * sqrt(r2));
   for (int i = 0; i < uSteps; i++) {
     float dt = clamp(.075 * sqrt(r2), .02, 3.) * (r2 < 1.2 ? .3 : 1.);
@@ -64,7 +68,7 @@ void main(){
 
 export const SHADE = head + /* glsl */ `
 uniform sampler2D g0, g1, g2, g3, tSky, tDisc;
-uniform float uTime;
+uniform float uTime, uSky;
 uniform vec4 uString[6]; // how far it swings, where it is in the swing, half width, highlight
 out vec4 o;
 const vec3 STEEL = vec3(.95, .93, 1.);
@@ -104,7 +108,7 @@ void strings(vec2 rel){
     float I = (.03 + .5 * L * (.3 + .7 * (1. - e * e)) + 1.6 * hot) * wind * (1. + 1.5 * s.w);
     if (cv > A) { A = cv; C = mix(STEEL, vec3(1., .72, .34), s.w) * I; }
   }
-  lay(C, A * .98 * smoothstep(5., 24., length(rel))); // gone before they reach the words
+  lay(C, A * .98 * smoothstep(5., 24., length(rel)) * smoothstep(50., 32., -q.y)); // gone before they reach the words
 }
 void disc(vec4 g){
   float R = length(g.xy); if (R < 1.) return;
@@ -122,7 +126,7 @@ void main(){
   if (r1 > .5 && r1 < 1.5) strings(a.xy); if (r2 > .5 && r2 < 1.5) strings(e.zw);
   disc(c);
   if (r1 > 1.5) strings(a.xy); if (r2 > 1.5) strings(e.zw);
-  if (c.w < .5) lay(.014 * sky(tSky, d) + .5 * stars(d, 34., .0021, .16), 1.); // mostly empty, on purpose
+  if (c.w < .5) lay(uSky * sky(tSky, d) + .5 * stars(d, 34., .0021, .16), 1.); // mostly empty, on purpose
   o = vec4(col, 1.);
 }`
 

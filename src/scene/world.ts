@@ -18,21 +18,17 @@ export function fovFor(aspect: number) {
   return 0.66 + t * (0.765 * 1.5 - 0.66)
 }
 
-/* The way down: [where we stand], [which way we look]. Six project stops sit between the opening and the list, always
-   facing the hole, so each object comes straight out of it. After the list we fall in, turn round, and see everything
-   we passed squeezed into one circle of sky. */
-const DOWN: [V3, V3][] = [
-  [[0, -38, -0.6], [0, 38, -0.9]],
-  [[0, -34, -0.7], [0, 34, -0.5]],
-  [[0, -32, -0.8], [0, 32, -0.4]],
-  [[0, -30, -0.9], [0, 30, -0.3]],
-  [[0, -28, -1], [0, 28, -0.2]],
-  [[0, -26, -1.1], [0, 26, -0.1]],
-  [[0, -24, -1.2], [0, 24, 0]],
-  [[0, -6.6, -1.6], [0, 6.6, 1.2]],
-  [[0, -2.1, -0.42], [-0.5, 1, 0.1]],
-  [[0, -1.016, 0], [0.22, -1, 0]],
-]
+/* The flight, in the galaxy's own plane with the black hole at its centre. It opens outside, looking at the whole
+   galaxy, dives in and spirals inward past six project stops. Only then comes the hole: the list beside it, the fall, and
+   the view back out from inside. Each stop looks along the bend of the route unless the last column says otherwise. */
+const at = (r: number, deg: number, z: number): V3 => [r * Math.cos(deg * Math.PI / 180), r * Math.sin(deg * Math.PI / 180), z]
+const STOPS: V3[] = [[600, 215, 500], at(365, 60, 14), at(320, 105, -12), at(270, 150, 16), at(215, 195, -10), at(150, 235, 10), at(75, 262, 3), [0, -6.6, -1.6], [0, -2.1, -0.42], [0, -1.016, 0]]
+const LOOKS: (V3 | undefined)[] = [[-600, -215, -525], , , , , , [10.4, 74, -3], [0, 6.6, 1.2], [-0.5, 1, 0.1], [0.22, -1, 0]]
+const DOWN = STOPS.map((p, i): [V3, V3] => {
+  const way = (a: V3, b: V3) => unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]])
+  if (LOOKS[i]) return [p, LOOKS[i]!]
+  const a = way(STOPS[i - 1], p), b = way(p, STOPS[i + 1]); return [p, [a[0] + b[0], a[1] + b[1], (a[2] + b[2]) * 0.3]]
+})
 export const LAST = DOWN.length - 1
 
 /** The view `s` stops down (0 is the opening, LAST is inside), smooth in between. */
@@ -40,10 +36,10 @@ export function viewAt(s: number, w: number, h: number): View {
   const c = Math.min(LAST, Math.max(0, s)), i = Math.min(LAST - 1, Math.floor(c)), t = c - i
   const upright = w <= h
   const key = (k: number, j: 0 | 1) => { if (upright && j && k >= LAST) return unit([0, -1, -0.24]); const a = DOWN[Math.min(LAST, Math.max(0, k))][j]; return j ? unit(a) : a }
-  // stops are unevenly spaced, so no slope may exceed twice the gentler side: the camera can never overshoot
+  // stops are unevenly spaced, so no slope may exceed twice the gentler side and the camera never overshoots; it rests at every project
   const slope = (a: number, b: number) => a * b <= 0 ? 0 : Math.sign(a) * Math.min(Math.abs(a + b) / 2, 2 * Math.abs(a), 2 * Math.abs(b))
   const curve = (j: 0 | 1) => [0, 1, 2].map(n => {
-    const [a, b, d, e] = [key(i - 1, j)[n], key(i, j)[n], key(i + 1, j)[n], key(i + 2, j)[n]], g = d - b, m = slope(b - a, g), o = slope(g, e - d)
+    const [a, b, d, e] = [key(i - 1, j)[n], key(i, j)[n], key(i + 1, j)[n], key(i + 2, j)[n]], g = d - b, m = i < 7 ? 0 : slope(b - a, g), o = i < 6 ? 0 : slope(g, e - d)
     return b + t * (m + t * (3 * g - 2 * m - o + t * (m + o - 2 * g)))
   }) as V3
   const fwd = unit(curve(1)), right = unit(cross(fwd, [0, 0, 1]))
@@ -71,7 +67,7 @@ export function onPlane(x: number, y: number, z: number, v: View): [number, numb
 /** Which string is under this pixel? -1 for none. `slack` is extra reach in world units, for fingers. */
 export function stringAt(x: number, y: number, v: View, slack = 0.35) {
   const q = onPlane(x, y, STRING_Z, v)
-  if (!q || q[1] > -4) return -1
+  if (!q || q[1] > -4 || q[1] < -45) return -1
   const i = Math.round(q[0] / 2.05 + 2.5)
   return i >= 0 && i < STRINGS && Math.abs(q[0] - stringX(i)) < slack ? i : -1
 }

@@ -13,6 +13,8 @@ export class Gravity {
   /** Disc tilt, pulled around by dragging. */
   tilt = { x: 0, y: 0 }
   dim = 1
+  /** How bright the far background is. */
+  sky = 0.014
   quality = 1
   private base = 1
   private strings = THICK.map(w => ({ swing: 0, phase: 0, w, lit: 0, litTo: 0 }))
@@ -39,7 +41,7 @@ export class Gravity {
     const v3 = () => new THREE.Vector3(), cam = { uCam: v3(), uRes: new THREE.Vector2(), uFov: 1 }
     this.mats = {
       trace: make(TRACE, { ...cam, uRight: v3(), uUp: v3(), uFwd: v3(), uN: v3(), uE1: v3(), uE2: v3(), uSteps: 170 }),
-      shade: make(SHADE, { ...cam, uCam: v3(), uRes: new THREE.Vector2(), g0: null, g1: null, g2: null, g3: null, tSky: tex.sky, tDisc: tex.disc, uTime: 0, uString: THICK.map(() => new THREE.Vector4()) }),
+      shade: make(SHADE, { ...cam, uCam: v3(), uRes: new THREE.Vector2(), g0: null, g1: null, g2: null, g3: null, tSky: tex.sky, tDisc: tex.disc, uTime: 0, uSky: 0, uString: THICK.map(() => new THREE.Vector4()) }),
       down: make(DOWN, { t: null, px: new THREE.Vector2(), uRes: new THREE.Vector2() }),
       up: make(UPSAMPLE, { t: null, own: null, px: new THREE.Vector2(), uRes: new THREE.Vector2(), k: 0 }),
       final: make(FINAL, { t: null, tGlow: null, uRes: new THREE.Vector2(), uDim: 1 }),
@@ -97,7 +99,7 @@ export class Gravity {
       this.settled = l === this.full
       this.seen = now
     }
-    shade.uniforms.uTime.value = time
+    shade.uniforms.uTime.value = time; shade.uniforms.uSky.value = this.sky
     l.trace.textures.forEach((t, i) => { shade.uniforms['g' + i].value = t })
     this.pass(shade, l.lit)
 

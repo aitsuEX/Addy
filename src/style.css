@@ -22,13 +22,13 @@ header a, #quiet button { pointer-events: auto; min-height: 44px; display: flex;
 #quiet button { font: inherit; font-size: 14px; color: var(--soft); background: none; border: 0; padding: 0; cursor: pointer }
 #quiet button:hover { color: var(--gold) }
 
-main { position: relative; pointer-events: none }
+main { position: relative; pointer-events: none; overflow-x: clip }
 main a { pointer-events: auto }
 .pin { position: sticky; top: 0; height: 100vh; height: 100svh; perspective: 900px }
 .stop { height: 170vh }
-.project { height: calc(190vh + var(--steps) * 72vh); margin-top: 20vh }
-.list { height: auto; margin-top: 40vh; padding-bottom: 30vh }
-.end { height: 330vh }
+.project { height: calc(190vh + var(--steps) * 72vh); margin-top: 70vh }
+.list { height: auto; margin-top: 90vh; padding-bottom: 30vh }
+.end { height: 270vh }
 
 /* every word on the site sits in the same corner, straight on the dark */
 .hero h1, .words { position: absolute; left: var(--edge); bottom: clamp(20px, 4.4vh, 56px); width: min(33vw, 27em) }
@@ -36,6 +36,9 @@ main a { pointer-events: auto }
 .hero .pin { opacity: calc(1 - var(--gone, 0)) }
 .hero:not(.here) .pin { visibility: hidden }
 .cue { position: absolute; left: 50%; translate: -50%; bottom: clamp(20px, 4.4vh, 56px); color: var(--soft) }
+
+/* no panel, just less starlight where the words are */
+.words::before, h1::before { content: ''; position: absolute; z-index: -1; inset: -7em -11em -9em -9em; background: radial-gradient(closest-side, #050409d9, #05040999 50%, transparent) }
 
 /* one project: the name lands first, then one thing at a time comes out of the distance */
 .words { opacity: 0; transform: translateZ(-420px); transition: opacity .4s, transform .8s cubic-bezier(.16, .9, .3, 1) }
@@ -50,7 +53,7 @@ main a { pointer-events: auto }
 
 .list .pin { position: static; height: auto; padding: 16vh var(--edge) 0 }
 /* rows fade out before they meet the corners */
-body:has(.list.here)::before, body:has(.list.here)::after { content: ''; position: fixed; z-index: 2; inset: 0 0 auto; height: 15vh; background: linear-gradient(#050409 55%, transparent); pointer-events: none }
+body:has(.list.here)::before, body:has(.list.here)::after { content: ''; position: fixed; z-index: 2; inset: 0 0 auto; height: max(15vh, 100px); background: linear-gradient(#050409 55%, transparent); pointer-events: none }
 body:has(.list.here)::after { inset: auto 0 0; rotate: 180deg }
 .list ul { list-style: none; padding: 0; margin-top: 2.4em; display: grid; gap: 1.5em }
 .list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) 7em; gap: 0 2em; align-items: baseline }
@@ -78,5 +81,5 @@ body:has(.list.here)::after { inset: auto 0 0; rotate: 180deg }
 }
 
 /* motion off: no flying, every line of a project readable at once */
-body.still { .stop { height: auto; min-height: 100vh } .project, .list { margin-top: 30vh } .pin { position: relative; height: auto; min-height: 100vh; display: flex; flex-direction: column; justify-content: end; padding: 60vh var(--edge) 12vh } .hero .pin { padding-top: 0 } .list .pin { padding-top: 0 } .hero h1, .words, .step { position: static; opacity: 1; transform: none; transition: none } .step { grid-area: auto } .step a { pointer-events: auto } .steps { gap: .7em } }
+body.still { .stop { height: auto; min-height: 100vh } .project, .list { margin-top: 30vh } .pin { position: relative; height: auto; min-height: 100vh; display: flex; flex-direction: column; justify-content: end; padding: 60vh var(--edge) 12vh } .hero .pin { padding-top: 0 } .list .pin { padding-top: 0 } .hero h1, .words, .step { position: relative; inset: auto; opacity: 1; transform: none; transition: none } .step { grid-area: auto } .step a { pointer-events: auto } .steps { gap: .7em } }
 html:has(.still) { scroll-behavior: auto }

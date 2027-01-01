@@ -7,6 +7,7 @@ import { placeOf } from './descent.ts'
 import { LAST, STRINGS, stringAt, viewAt, type View } from './scene/world.ts'
 import type { Gravity } from './scene/gravity.ts'
 import type { Relics } from './scene/stage.ts'
+import type { Galaxy } from './scene/galaxy.ts'
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => {
@@ -14,7 +15,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
 }
 const canvas = $<HTMLCanvasElement>('#scene'), main = $('main')
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
-let gravity: Gravity | undefined, relics: Relics | undefined
+let gravity: Gravity | undefined, relics: Relics | undefined, galaxy: Galaxy | undefined
 let still = calm.matches, dirty = true, sound = false
 
 /* ---------- the words, in reading order ---------- */
@@ -50,7 +51,7 @@ $('#menu').append(el('a', { href: '#projects', textContent: 'Projects' }), ...(m
 $('#quiet').append(soundButton, motionButton)
 labels()
 
-/* ---------- scrolling down the neck ---------- */
+/* ---------- scrolling through the galaxy ---------- */
 
 let marks: { top: number; hold: number }[] = [], target = 0, s = 0, shown = -1, step = -1
 let view: View = viewAt(0, innerWidth, innerHeight)
@@ -88,7 +89,7 @@ main.addEventListener('focusin', e => {
 /* ---------- touching the scene ---------- */
 
 function pluck(i: number, force = 0.62) { gravity?.pluck(i, still ? 0 : force); play(i, 0.4 + force); dirty = true }
-// Drag an object to turn it, or the black hole to tilt it. Up and down still scrolls on touch screens.
+// Drag the galaxy or an object to turn it, or the black hole to tilt it. Up and down still scrolls on touch screens.
 const tilt = { vx: 0, vy: 0 }, turn = { v: 0 }
 let held: { x: number; y: number } | null = null, over = -1
 const onRelic = () => shown >= 1 && shown <= STRINGS
@@ -103,7 +104,8 @@ canvas.onpointermove = e => {
   if (!held && i !== over) { over = i; gravity?.light(i); dirty = true; if (i >= 0) pluck(i, Math.min(0.7, 0.2 + Math.hypot(e.movementX, e.movementY) * 0.03)) }
   if (!held) return
   const dx = e.clientX - held.x, dy = e.clientY - held.y; held.x = e.clientX; held.y = e.clientY
-  if (onRelic()) { turn.v = dx * 0.009; if (relics) relics.spin += turn.v } else if (gravity) { tilt.vx = -dx * 0.0035; tilt.vy = dy * 0.0035; lean(tilt.vx, tilt.vy) }
+  if (!shown && galaxy) galaxy.spin += dx * 0.002
+  else if (onRelic()) { turn.v = dx * 0.009; if (relics) relics.spin += turn.v } else if (gravity) { tilt.vx = -dx * 0.0035; tilt.vy = dy * 0.0035; lean(tilt.vx, tilt.vy) }
   rested = 0; dirty = true
 }
 canvas.onpointerup = canvas.onpointercancel = () => {
@@ -135,6 +137,9 @@ function frame(ms: number) {
   view = g.view = viewAt(s, innerWidth, innerHeight)
   g.dim = 1 - 0.88 * Math.max(0, 1 - Math.abs(s - LAST + 2) * 1.7) // the list is for reading
   r.update(s, still ? 1 : readAt.now, clock, dt, view)
+  g.sky = 0.014 + 0.05 * Math.max(0, s - LAST + 1)
+  // full light from outside and on the move, quieter wherever there is something to read
+  galaxy!.update(view, clock, dt, g.dim * Math.min(1, Math.max(0, LAST - 1.2 - s)) * (s < 1 ? 1 - 0.68 * s : 0.32 + 0.3 * Math.sin(Math.PI * (s % 1)) ** 2))
   g.render(clock, dt)
   if (still) g.render(clock, 0) // a second pass at full sharpness
   g.objects(r.scene, r.camera)
@@ -168,7 +173,8 @@ document.fonts.ready.then(() => { measure(); scrolled() })
 ;(async () => {
   try {
     const { start } = await import('./scene/start.ts')
-    ;({ gravity, relics } = await start(canvas, matchMedia('(pointer: coarse)').matches ? 0.9e6 : 2.2e6))
+    ;const phone = matchMedia('(pointer: coarse)').matches
+    ;({ gravity, relics, galaxy } = await start(canvas, phone ? 0.9e6 : 2.2e6, phone ? 0.5 : 1))
     canvas.addEventListener('webglcontextlost', () => canvas.classList.remove('on'))
     canvas.addEventListener('webglcontextrestored', () => { layout(); canvas.classList.add('on') })
     layout(); wake(); requestAnimationFrame(() => canvas.classList.add('on'))

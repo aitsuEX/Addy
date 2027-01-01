@@ -5,7 +5,7 @@ import { placeOf } from '../src/descent.ts'
 import { pluckSamples } from '../src/sound.ts'
 import { projects } from '../src/content.ts'
 
-for (const [w, h] of [[1920, 1080], [390, 844], [1024, 768]]) for (const s of [0, 1.4]) {
+for (const [w, h] of [[1920, 1080], [390, 844], [1024, 768]]) for (const s of [6.5, 6.6]) {
   const v = viewAt(s, w, h)
   test(`screen and world agree at ${w}x${h}, ${s} stops down`, () => {
     const [x, y] = project([0.5, -12, STRING_Z], v)!, q = onPlane(x, y, STRING_Z, v)!
@@ -15,9 +15,10 @@ for (const [w, h] of [[1920, 1080], [390, 844], [1024, 768]]) for (const s of [0
   })
 }
 
-test('every stop is deeper than the one before, and outside the hole', () => {
-  let far = Infinity
-  for (let s = 0; s <= LAST; s += 0.05) { const r = Math.hypot(...viewAt(s, 16, 9).at); assert.ok(r < far + 1e-9, `s=${s}`); assert.ok(r > 1.01); far = r }
+test('the route spirals inward and never touches the hole until the fall, which only goes down', () => {
+  const r = (s: number) => Math.hypot(...viewAt(s, 16, 9).at)
+  for (let i = 0; i < LAST; i++) assert.ok(r(i + 1) < r(i), `stop ${i}`)
+  for (let s = 0, far = Infinity; s <= LAST; s += 0.01) { assert.ok(r(s) > (s < 6 ? 60 : 1.01), `s=${s}`); if (s > 6) { assert.ok(r(s) < far + 1e-9, `s=${s}`); far = r(s) } }
 })
 
 test('scrolling only ever goes forward, visits every stop and reads each to the end', () => {
