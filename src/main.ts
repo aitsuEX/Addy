@@ -21,14 +21,14 @@ let still = calm.matches, dirty = true
 
 const stops = projects.slice(0, STRINGS)
 const links = (a: [string | undefined, string][]) => a.filter(([href]) => href).map(([href, textContent]) => el('a', { href: href!, textContent }))
-// each word is its own piece, so a line can be told at the speed you scroll
-const told = (line: string) => line.split(' ').flatMap((w, i) => [i ? ' ' : '', el('span', { textContent: w })])
+const word = (w: string, i: number) => { const e = el('span', { textContent: w }); e.style.setProperty('--n', String(i)); return e }
+const told = (line: string) => line.split(' ').flatMap((w, i) => [i ? ' ' : '', word(w, i)])
 
 const hero = el('section', { className: 'stop hero' }, el('div', { className: 'pin' }, el('h1', { textContent: me.intro }), el('p', { className: 'cue', textContent: 'Scroll' })))
 
 const cards = stops.map(p => {
   const last = links([[p.live, 'Open the live demo'], [p.code, 'Code on GitHub']])
-  const steps = [el('p', { className: 'step on', textContent: p.tag }), ...(p.story ?? []).map(l => el('p', { className: 'step line' }, ...told(l))), ...(last.length ? [el('p', { className: 'step go' }, ...last)] : [])]
+  const steps = [el('p', { className: 'step on', textContent: p.tag }), ...(p.story ?? []).map(l => el('p', { className: 'step line' }, ...told(l))), el('div', { className: 'step about' }, el('p', { textContent: p.about ?? '' }), ...(last.length ? [el('p', { className: 'go' }, ...last)] : []))]
   const s = el('section', { id: p.id, className: 'stop project' }, el('div', { className: 'pin' }, el('div', { className: 'words' }, el('h2', { textContent: p.name }), el('div', { className: 'steps' }, ...steps))))
   s.style.setProperty('--steps', String(steps.length - 1))
   return s
@@ -54,37 +54,34 @@ labels()
 
 let marks: { top: number; hold: number }[] = [], target = 0, s = 0, shown = -1, step = -1
 let view: View = viewAt(0, innerWidth, innerHeight)
-const readAt = { to: 0, now: 0 }
+/** Each project is a film of six beats. Scrolling picks the beat, and the film plays up to it by itself. */
+const BEATS = 6, film = { to: 0, now: 0 }
 
 function measure() { marks = sections.map(e => ({ top: e.offsetTop, hold: Math.max(0, e.offsetHeight - innerHeight) })) }
 
 function scrolled() {
   const p = placeOf(scrollY, marks), i = p.stop
-  target = still ? (i === sections.length - 1 ? LAST : i) : p.s; readAt.to = p.read; dirty = true
+  target = still ? (i === sections.length - 1 ? LAST : i) : p.s; film.to = Math.min(BEATS, Math.floor(p.read * BEATS) + 1); dirty = true
   hero.style.setProperty('--gone', String(Math.min(1, p.s * 2.4)))
   if (i !== shown) {
-    shown = i; step = -1
+    shown = i; step = -1; film.now = p.read > 0.5 ? BEATS : 0 // coming back from below, the film has already played
     sections.forEach((e, k) => e.classList.toggle('here', k === i))
   }
   end.classList.toggle('in', still || p.s > sections.length - 0.45)
-  const card = cards[i - 1]; if (!card) return
-  card.classList.toggle('leaving', p.leaving)
-  // one thing at a time: the name first, then the story, a line at a time and word by word
-  const all = [...card.querySelectorAll('.step')], n = Math.min(all.length - 1, Math.floor(p.read * all.length))
-  const words = all[n].querySelectorAll('span'), upto = (p.read * all.length - n) * 1.7 * words.length
-  words.forEach((w, k) => w.classList.toggle('said', k < upto))
-  card.classList.toggle('telling', n > 0)
-  if (n !== step) {
-    step = n
-    all.forEach((e, k) => { e.classList.toggle('on', k === n); e.classList.toggle('past', k < n) })
-  }
+  cards[i - 1]?.classList.toggle('leaving', p.leaving); caption()
+}
+/** Shows the words that belong to what the film is showing. */
+function caption() {
+  const card = cards[shown - 1], n = Math.min(BEATS, Math.max(1, Math.ceil(film.now))) - 1; if (!card || n === step) return
+  step = n; card.classList.toggle('telling', n > 0)
+  card.querySelectorAll('.step').forEach((e, k) => { e.classList.toggle('on', k === n); e.classList.toggle('past', k < n) })
 }
 addEventListener('scroll', scrolled, { passive: true })
 // tabbing to a link brings its step into view
 main.addEventListener('focusin', e => {
   const at = (e.target as Element).closest('.step'), card = at?.closest<HTMLElement>('.stop'); if (!at || !card || still || at.classList.contains('on')) return
   const all = [...card.querySelectorAll('.step')], m = marks[sections.indexOf(card)]
-  scrollTo({ top: m.top + m.hold * (all.indexOf(at) + 0.5) / all.length, behavior: 'instant' })
+  scrollTo({ top: m.top + m.hold * (all.indexOf(at) + 0.5) / all.length, behavior: 'instant' }); scrolled(); film.now = film.to; caption()
 })
 
 /* ---------- touching the scene ---------- */
@@ -125,11 +122,12 @@ function frame(ms: number) {
   requestAnimationFrame(frame)
   if (still && !dirty) return
   dirty = false
-  const g = gravity!, r = relics!, raw = (ms - last) / 1000, dt = still ? 0 : Math.min(raw, 0.05); last = ms; clock += dt; rested += dt
+  const g = gravity!, r = relics!, raw = Math.max(0, ms - last) / 1000, dt = still ? 0 : Math.min(raw, 0.05); last = ms; clock += dt; rested += dt
 
   // follow the scroll with some weight, and settle exactly so the picture can sharpen
   s += (target - s) * (still ? 1 : 1 - Math.exp(-dt * 6)); if (Math.abs(target - s) < 0.0006) s = target
-  readAt.now += (readAt.to - readAt.now) * (still ? 1 : 1 - Math.exp(-dt * 7))
+  // once we are there, a beat takes about two and a half seconds, and hurries when the scroll is further ahead
+  const left = Math.abs(s - shown) < 0.3 ? film.to - film.now : 0, most = dt * 0.4 * Math.max(1, left * left * 1.5); film.now += Math.min(most, Math.max(-most * 2.5, left)); caption()
   if (!held && !still) {
     if (Math.abs(tilt.vx) + Math.abs(tilt.vy) > 0.0004) { tilt.vx *= Math.exp(-dt * 3); tilt.vy *= Math.exp(-dt * 3); lean(tilt.vx, tilt.vy) } else tilt.vx = tilt.vy = 0
     turn.v *= Math.exp(-dt * 2.5); r.spin += turn.v
@@ -137,7 +135,7 @@ function frame(ms: number) {
   }
   view = g.view = viewAt(s, innerWidth, innerHeight)
   g.dim = 1 - 0.88 * Math.max(0, 1 - Math.abs(s - LAST + 2) * 1.7) // the list is for reading
-  r.update(s, still ? 1 : readAt.now, clock, dt, view)
+  r.update(s, still ? BEATS : film.now, clock, dt, view)
   g.sky = 0.014 + 0.05 * Math.max(0, s - LAST + 1)
   // full light from outside and on the move, quieter wherever there is something to read
   galaxy!.update(view, clock, dt, g.dim * Math.min(1, Math.max(0, LAST - 1.2 - s)) * (s < 1 ? 1 - 0.68 * s : 0.32 + 0.3 * Math.sin(Math.PI * (s % 1)) ** 2))

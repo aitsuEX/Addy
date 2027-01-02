@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js'
-import { makeRelics } from './relics.ts'
+import { makeRelics, type Shot } from './relics.ts'
 import { ahead, viewAt, type V3, type View } from './world.ts'
 
 const FAR = 2.9 // how far in front of each stop its object floats
@@ -12,7 +12,7 @@ function sparks(group: THREE.Group) {
   const meshes: [THREE.Mesh, number][] = [], at = new Float32Array(GRAINS * 3), luck = new Float32Array(GRAINS * 4), p = new THREE.Vector3(), m = new THREE.Matrix4()
   group.updateWorldMatrix(true, true); const home = group.matrixWorld.clone().invert()
   // roads and wires get almost none, or the dust would give the ending away
-  group.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.computeBoundingSphere(); meshes.push([o, o.geometry.boundingSphere!.radius ** 2 * (o instanceof THREE.InstancedMesh ? o.count : o.geometry.type === 'TubeGeometry' ? 0.01 : 1)]) } })
+  group.traverse(o => { if (o instanceof THREE.Mesh && !o.userData.late) { o.geometry.computeBoundingSphere(); meshes.push([o, o.geometry.boundingSphere!.radius ** 2 * (o instanceof THREE.InstancedMesh ? o.count : o.geometry.type === 'TubeGeometry' ? 0.01 : 1)]) } })
   const all = meshes.reduce((n, [, a]) => n + a, 0); let i = 0
   meshes.forEach(([o, a], k) => {
     const s = new MeshSurfaceSampler(o).build(), end = k === meshes.length - 1 ? GRAINS : Math.min(GRAINS, i + Math.round(GRAINS * a / all))
@@ -38,6 +38,13 @@ function sparks(group: THREE.Group) {
   return dots
 }
 
+/** The shot at beat `b`. It glides to each new one early in the beat, then holds. */
+export function shotAt(shots: Shot[], b: number) {
+  const k = Math.min(shots.length - 1, Math.floor(b)), t = ease(0, 0.6, b - k), from = shots[Math.max(0, k - 1)], to = shots[k], mix = (a: number, c: number) => a + (c - a) * t
+  const p = from.at ?? [0, 0, 0], q = to.at ?? [0, 0, 0]
+  return { at: new THREE.Vector3(mix(p[0], q[0]), mix(p[1], q[1]), mix(p[2], q[2])), yaw: mix(from.yaw, to.yaw), pitch: mix(from.pitch, to.pitch), zoom: mix(from.zoom, to.zoom) }
+}
+
 /** How much of the current object is solid. One is enough: only one object is ever near. */
 const form = { value: 0 }
 /** Lets a material come into being grain by grain, glowing where it is still forming. */
@@ -60,7 +67,7 @@ function forming(m: THREE.Material) {
   }
 }
 
-/** The six project objects. Each waits as stardust at its own place in the galaxy and slowly becomes solid as its story is told. Flying on, we pass through the dust it leaves. Scrolling drives all of it, both ways. */
+/** The six project objects. Each waits as stardust at its own place in the galaxy and becomes solid as its film starts. Flying on, we pass through the dust it leaves. */
 export class Relics {
   readonly scene = new THREE.Scene()
   readonly camera = new THREE.PerspectiveCamera()
@@ -74,43 +81,44 @@ export class Relics {
   private ready = new Set<THREE.Material>()
   private items = makeRelics().map(r => {
     const hang = new THREE.Group(), turn = new THREE.Group(); hang.add(turn); turn.rotation.x = Math.PI / 2; turn.add(r.group); this.scene.add(hang)
-    r.update(0, 0, 0); const dots = sparks(r.group); this.scene.add(dots)
+    r.update(0, 0); const dots = sparks(r.group); this.scene.add(dots)
     const mats = new Set<THREE.Material>(); r.group.traverse(o => { const m = (o as THREE.Mesh).material; if (m) mats.add(m as THREE.Material) }); mats.forEach(m => { if (!this.ready.has(m)) { forming(m); this.ready.add(m) } })
     // every part gets a holder that can push it away from the middle
     const parts = [...r.group.children].map(c => {
       const mid = new THREE.Box3().setFromObject(c).getCenter(new THREE.Vector3()); r.group.worldToLocal(mid)
       const holder = new THREE.Group(); holder.add(c); r.group.add(holder); return { holder, away: mid.lengthSq() > 0.002 ? mid.normalize() : new THREE.Vector3() }
     })
-    return { ...r, hang, dots, parts, home: [0, 0, 0] as V3, yaw: 0, size: 1, tilt: r.group.rotation.x }
+    return { ...r, hang, dots, parts, home: [0, 0, 0] as V3, yaw: 0, size: 1 }
   })
 
   constructor() { this.camera.matrixAutoUpdate = false; this.scene.add(this.rig) }
 
   place(w: number, h: number) {
     const tall = w <= h
-    this.items.forEach((o, i) => { const v = viewAt(i + 1, w, h); o.yaw = -Math.atan2(v.fwd[0], v.fwd[1]); o.home = ahead(v, tall ? 0 : 0.045, (tall ? 0.06 : 0.05) * h / w, FAR); o.size = tall ? 0.6 : 0.68 })
+    this.items.forEach((o, i) => { const v = viewAt(i + 1, w, h); o.yaw = -Math.atan2(v.fwd[0], v.fwd[1]); o.home = ahead(v, 0, (tall ? 0.07 : 0.06) * h / w, FAR); o.size = tall ? 0.66 : 0.84 })
   }
 
-  /** `s` is the place on the way down, `read` how far through that stop's text. `dt` 0 means motion is off. */
-  update(s: number, read: number, clock: number, dt: number, v: View) {
+  /** `s` is the place on the way down, `beat` how far that stop's film has got (0 to 6). `dt` 0 means motion is off. */
+  update(s: number, beat: number, clock: number, dt: number, v: View) {
     const c = this.camera, now = Math.round(s), still = !dt
     c.fov = 2 * Math.atan(v.fov * v.h / v.w / 2) * 180 / Math.PI; c.aspect = v.w / v.h; c.near = 0.1; c.far = 2400; c.updateProjectionMatrix()
     c.matrix.makeBasis(new THREE.Vector3(...v.right), new THREE.Vector3(...v.up), new THREE.Vector3(...v.fwd).negate()).setPosition(...v.at); c.updateMatrixWorld(true)
     for (const k of ['x', 'y'] as const) this.nod[k] += (this.lean[k] - this.nod[k]) * (1 - Math.exp(-dt * 5))
     this.rig.rotation.z = this.items[Math.min(this.items.length, Math.max(1, now)) - 1].yaw
     this.items.forEach((o, i) => {
-      const d = s - (i + 1), near = now === i + 1, gone = ease(0.022, 0.07, d), told = near ? read : d < 0 ? 0 : 1, solid = near ? ease(0.03, 0.3, told) * (1 - gone) : 0
+      const d = s - (i + 1), near = now === i + 1, gone = ease(0.022, 0.07, d), told = near ? beat : d < 0 ? 0 : 6, solid = near ? ease(0.05, 0.85, told) * (1 - gone) : 0
       o.hang.visible = solid > 0.001; o.dots.visible = !still && Math.abs(d) < 0.6 && solid < 1
       if (!o.hang.visible && !o.dots.visible) return
       o.hang.rotation.z = o.yaw; o.hang.scale.setScalar(o.size); o.hang.position.set(o.home[0], o.home[1], o.home[2] + Math.sin(clock * 0.9 + i * 2) * 0.02)
-      // it turns slowly while the story goes on, so every line has its own view
-      o.group.rotation.y = (i % 2 ? 0.75 : -0.75) * (1 - told * 0.9) + (near ? this.spin : 0) + this.nod.x * 0.35 + Math.sin(clock * 0.35 + i) * 0.06; o.group.rotation.x = o.tilt + this.nod.y * 0.22
+      const shot = shotAt(o.shots, told), g = o.group
+      g.rotation.set(shot.pitch + this.nod.y * 0.15, shot.yaw + (near ? this.spin : 0) + this.nod.x * 0.25 + Math.sin(clock * 0.35 + i) * 0.05, 0); g.scale.setScalar(shot.zoom)
+      g.position.copy(shot.at).multiplyScalar(-shot.zoom).applyEuler(g.rotation)
       for (const p of o.parts) p.holder.position.copy(p.away).multiplyScalar((1 - solid) * 0.3)
       if (near) form.value = solid
-      o.update(told, clock, (1 - solid) * 0.4)
-      if (o.dots.visible) { // on the way in the dust finds the rough shape; the first lines bring the last of it home
+      o.update(told, clock)
+      if (o.dots.visible) { // on the way in the dust finds the rough shape; the opening beat brings the last of it home
         o.hang.updateMatrixWorld(true); o.dots.matrix.copy(o.group.matrixWorld); o.dots.matrixWorldNeedsUpdate = true
-        const u = (o.dots.material as THREE.ShaderMaterial).uniforms; u.k.value = (0.55 * ease(-0.3, -0.01, d) + 0.45 * ease(0, 0.3, told)) * (1 - gone); u.px.value = v.h * Math.min(devicePixelRatio, 2) / (v.fov * v.h / v.w)
+        const u = (o.dots.material as THREE.ShaderMaterial).uniforms; u.k.value = (0.55 * ease(-0.3, -0.01, d) + 0.45 * ease(0, 0.85, told)) * (1 - gone); u.px.value = v.h * Math.min(devicePixelRatio, 2) / (v.fov * v.h / v.w)
       }
     })
   }

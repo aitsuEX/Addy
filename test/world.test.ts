@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { LAST, STRING_Z, onPlane, project, stringAt, stringX, viewAt } from '../src/scene/world.ts'
 import { placeOf } from '../src/descent.ts'
 import { projects } from '../src/content.ts'
+import { makeRelics } from '../src/scene/relics.ts'
 
 for (const [w, h] of [[1920, 1080], [390, 844], [1024, 768]]) for (const s of [6.5, 6.6]) {
   const v = viewAt(s, w, h)
@@ -29,9 +30,20 @@ test('scrolling only ever goes forward, visits every stop and reads each to the 
 
 test('every project can be opened by its address', () => {
   assert.equal(new Set(projects.map(p => p.id)).size, projects.length)
-  for (const p of projects.slice(0, 6)) assert.equal(p.story?.length, 4, `${p.name}: the objects act out four lines`)
+  for (const p of projects.slice(0, 6)) assert.equal(p.story?.length, 4, `${p.name}: the films have four captions`)
   for (const p of projects) {
     assert.match(p.id, /^[a-z0-9-]+$/); assert.ok(!['projects', 'hire', 'top'].includes(p.id))
     for (const l of [p.live, p.code]) if (l) assert.equal(new URL(l).protocol, 'https:')
+  }
+})
+
+test('every project has a film, with a shot for each beat, that plays and rewinds cleanly', () => {
+  const films = makeRelics(); assert.equal(films.length, 6)
+  for (const [i, f] of films.entries()) {
+    assert.equal(f.shots.length, 6)
+    const pose = (b: number) => { f.update(b, 1); const all: number[] = []; f.group.traverse(o => { all.push(...o.position, ...o.scale, o.rotation.x, o.rotation.y, o.rotation.z, +o.visible) }); return all }
+    const first = pose(2.5)
+    for (let b = 0; b <= 6; b += 0.05) assert.ok(pose(b).every(Number.isFinite), `${projects[i].name} at ${b}`)
+    assert.deepEqual(pose(2.5), first, projects[i].name)
   }
 })
