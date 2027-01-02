@@ -47,3 +47,13 @@ test('every project has a film, with a shot for each beat, that plays and rewind
     assert.deepEqual(pose(2.5), first, projects[i].name)
   }
 })
+
+test('every film waits for the visitor, carries on once they have acted, and can be played again', () => {
+  for (const { play } of makeRelics()) {
+    for (let round = 0; round < 2; round++) {
+      assert.ok(play.until() > play.beat && play.until() < play.beat + 1, play.label)
+      for (let n = 0; n < 4; n++) play.auto()
+      assert.equal(play.until(), Infinity, play.label); play.reset()
+    }
+  }
+})

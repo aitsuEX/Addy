@@ -1,6 +1,6 @@
 # Aditi Singare, portfolio
 
-A flight through a galaxy. You start outside it, dive in and travel to six places. At each one stardust gathers into a project's own small 3D film: scroll to a beat and it plays by itself, with a few words as captions, then it scatters as you fly on. At the centre is a black hole, and you fall in.
+A flight through a galaxy. You start outside it, dive in and travel to six places. At each one stardust gathers into a project's own small 3D film: scroll to a beat and it plays by itself, with a few words as captions. Once in each film the visitor takes part (pushes a boulder, hunts a bug); scrolling on plays it for them. Then it scatters as you fly on. At the centre is a black hole, and you fall in.
 
 ```
 npm install
@@ -20,7 +20,7 @@ Everything written on the site is in `src/content.ts`: your intro, links and pro
 ## How it works
 
 - `src/scene/shaders.ts` bends light around the hole. The slow part (following each ray) only runs again when the view or the disc moves. Colouring those results is cheap and runs every frame.
-- `src/scene/gravity.ts` runs the shaders. `world.ts` holds the route down and the screen-to-world maths. `relics.ts` holds the six project films (objects, camera shots and what moves in each beat) and `stage.ts` stages them. `galaxy.ts` makes the stars, gas and the six places.
+- `src/scene/gravity.ts` runs the shaders. `world.ts` holds the route down and the screen-to-world maths. `relics.ts` holds the six project films (objects, camera shots and light, what moves in each beat, and the visitor's part) and `stage.ts` stages them. `galaxy.ts` makes the stars, gas and the six places.
 - `src/descent.ts` turns the scroll position into a place on the route.
 - Slow devices draw fewer pixels. Without WebGL, a still picture stands in and every link still works. With motion off nothing flies and every line of text is shown at once.
 - `tools/` holds the Python scripts behind the sky and disc pictures (`neb.py`, then `bake.py`).

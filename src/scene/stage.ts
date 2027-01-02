@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js'
-import { makeRelics, type Shot } from './relics.ts'
+import { makeRelics, type Mood, type Shot } from './relics.ts'
 import { ahead, viewAt, type V3, type View } from './world.ts'
 
 const FAR = 2.9 // how far in front of each stop its object floats
@@ -43,6 +43,13 @@ export function shotAt(shots: Shot[], b: number) {
   const k = Math.min(shots.length - 1, Math.floor(b)), t = ease(0, 0.6, b - k), from = shots[Math.max(0, k - 1)], to = shots[k], mix = (a: number, c: number) => a + (c - a) * t
   const p = from.at ?? [0, 0, 0], q = to.at ?? [0, 0, 0]
   return { at: new THREE.Vector3(mix(p[0], q[0]), mix(p[1], q[1]), mix(p[2], q[2])), yaw: mix(from.yaw, to.yaw), pitch: mix(from.pitch, to.pitch), zoom: mix(from.zoom, to.zoom) }
+}
+
+const A = new THREE.Color(), B = new THREE.Color()
+/** The colour and strength of one of the lights at beat `b`, changing along with the shot. */
+function shine(moods: Mood[], b: number, what: keyof Mood, color: THREE.Color) {
+  const k = Math.min(moods.length - 1, Math.floor(b)), t = ease(0, 0.6, b - k), from = moods[Math.max(0, k - 1)][what], to = moods[k][what]
+  color.copy(A.set(from[0])).lerp(B.set(to[0]), t); return from[1] + (to[1] - from[1]) * t
 }
 
 /** How much of the current object is solid. One is enough: only one object is ever near. */
@@ -91,7 +98,36 @@ export class Relics {
     return { ...r, hang, dots, parts, home: [0, 0, 0] as V3, yaw: 0, size: 1 }
   })
 
-  constructor() { this.camera.matrixAutoUpdate = false; this.scene.add(this.rig) }
+  private lamp = new THREE.PointLight(0xffffff, 0, 3, 1.6)
+  /** Coloured air behind the object, a different one for every project. */
+  private air = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { tint: { value: new THREE.Color() }, clock: { value: 0 } },
+    vertexShader: 'varying vec2 at; void main(){ at = position.xy * 2.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: /* glsl */ `uniform vec3 tint; uniform float clock; varying vec2 at;
+      float n(vec2 p){ return sin(p.x + sin(p.y * 1.3 + clock * .07)) * sin(p.y * 1.1 + sin(p.x * .9 - clock * .05)); }
+      void main(){ float d = length(at), w = .5 + .22 * n(at * 3.1 + 2.) + .16 * n(at * 6.7) + .09 * n(at * 13.);
+        gl_FragColor = vec4(tint * w * pow(max(0., 1. - d), 1.6) * 2.4 + (fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5) - .5) / 255., 1.); }`,
+  }))
+  private ray = new THREE.Raycaster()
+  private point = new THREE.Vector3()
+  /** The film is holding for the visitor. */
+  waiting = false
+  /** The beat the camera and lights are at. They finish their move while the film waits. */
+  cam = 0
+  private arrived = false
+  private was = 0
+
+  constructor() { this.camera.matrixAutoUpdate = false; this.air.renderOrder = -1; this.scene.add(this.rig, this.lamp, this.air) }
+
+  /** The visitor's part in film `i`. */
+  play(i: number) { return this.items[i]?.play }
+  /** Where the pointer (-1 to 1, y up) is in film `i`. With `grab`, only when it is on the thing to grab. */
+  touch(i: number, x: number, y: number, grab: boolean) {
+    const o = this.items[i], r = this.ray; r.setFromCamera(new THREE.Vector2(x, y), this.camera)
+    if (grab) { o.play.on.updateWorldMatrix(true, false); if (!r.intersectObject(o.play.on).length) return null }
+    r.ray.applyMatrix4(new THREE.Matrix4().copy(o.group.matrixWorld).invert()) // straight into the film's own space
+    return r.ray.intersectPlane(o.play.plane, this.point)
+  }
 
   place(w: number, h: number) {
     const tall = w <= h
@@ -105,17 +141,32 @@ export class Relics {
     c.matrix.makeBasis(new THREE.Vector3(...v.right), new THREE.Vector3(...v.up), new THREE.Vector3(...v.fwd).negate()).setPosition(...v.at); c.updateMatrixWorld(true)
     for (const k of ['x', 'y'] as const) this.nod[k] += (this.lean[k] - this.nod[k]) * (1 - Math.exp(-dt * 5))
     this.rig.rotation.z = this.items[Math.min(this.items.length, Math.max(1, now)) - 1].yaw
+    this.air.visible = now > 0 && now <= this.items.length && Math.abs(s - now) < 0.3; this.lamp.intensity = 0
     this.items.forEach((o, i) => {
       const d = s - (i + 1), near = now === i + 1, gone = ease(0.022, 0.07, d), told = near ? beat : d < 0 ? 0 : 6, solid = near ? ease(0.05, 0.85, told) * (1 - gone) : 0
       o.hang.visible = solid > 0.001; o.dots.visible = !still && Math.abs(d) < 0.6 && solid < 1
       if (!o.hang.visible && !o.dots.visible) return
       o.hang.rotation.z = o.yaw; o.hang.scale.setScalar(o.size); o.hang.position.set(o.home[0], o.home[1], o.home[2] + Math.sin(clock * 0.9 + i * 2) * 0.02)
-      const shot = shotAt(o.shots, told), g = o.group
+      let look = told
+      if (near) {
+        if (this.was !== now || still) { this.was = now; this.cam = told; this.arrived = false }
+        const at = Math.floor(told) === o.play.beat; this.arrived = at && (this.arrived || this.waiting)
+        const to = this.arrived ? Math.max(told, o.play.beat + 0.6) : told, left = to - this.cam, most = dt * Math.max(0.6, Math.abs(left) * 3); look = this.cam += Math.min(most, Math.max(-most, left))
+      }
+      const shot = shotAt(o.shots, look), g = o.group
       g.rotation.set(shot.pitch + this.nod.y * 0.15, shot.yaw + (near ? this.spin : 0) + this.nod.x * 0.25 + Math.sin(clock * 0.35 + i) * 0.05, 0); g.scale.setScalar(shot.zoom)
       g.position.copy(shot.at).multiplyScalar(-shot.zoom).applyEuler(g.rotation)
       for (const p of o.parts) p.holder.position.copy(p.away).multiplyScalar((1 - solid) * 0.3)
       if (near) form.value = solid
-      o.update(told, clock)
+      o.update(told, clock, near && this.waiting, dt)
+      if (near) {
+        const [key, rim] = this.rig.children as THREE.DirectionalLight[], air = this.air.material.uniforms
+        key.intensity = shine(o.moods, look, 'key', key.color); rim.intensity = shine(o.moods, look, 'rim', rim.color)
+        const g = shine(o.moods, look, 'glow', air.tint.value); air.tint.value.multiplyScalar(g * Math.max(solid, 0.6 * ease(-0.3, 0, d)) * (1 - gone)); air.clock.value = clock
+        this.air.position.set(...ahead(v, 0, 0, 9)); this.air.quaternion.setFromRotationMatrix(c.matrix); this.air.scale.set(Math.max(16, 9 * v.fov * 1.5), 12, 1)
+        this.lamp.intensity = (o.lamp?.power ?? 0) * solid
+        if (o.lamp) { o.group.updateWorldMatrix(true, false); this.lamp.color.copy(o.lamp.color); this.lamp.position.copy(o.lamp.at).applyMatrix4(o.group.matrixWorld) }
+      }
       if (o.dots.visible) { // on the way in the dust finds the rough shape; the opening beat brings the last of it home
         o.hang.updateMatrixWorld(true); o.dots.matrix.copy(o.group.matrixWorld); o.dots.matrixWorldNeedsUpdate = true
         const u = (o.dots.material as THREE.ShaderMaterial).uniforms; u.k.value = (0.55 * ease(-0.3, -0.01, d) + 0.45 * ease(0, 0.85, told)) * (1 - gone); u.px.value = v.h * Math.min(devicePixelRatio, 2) / (v.fov * v.h / v.w)

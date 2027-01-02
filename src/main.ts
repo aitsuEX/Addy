@@ -28,8 +28,9 @@ const hero = el('section', { className: 'stop hero' }, el('div', { className: 'p
 
 const cards = stops.map(p => {
   const last = links([[p.live, 'Open the live demo'], [p.code, 'Code on GitHub']])
+  const act = el('button', { type: 'button', className: 'act', hidden: true, onclick: () => { relics?.play(stops.indexOf(p))?.auto(); act.blur() } })
   const steps = [el('p', { className: 'step on', textContent: p.tag }), ...(p.story ?? []).map(l => el('p', { className: 'step line' }, ...told(l))), el('div', { className: 'step about' }, el('p', { textContent: p.about ?? '' }), ...(last.length ? [el('p', { className: 'go' }, ...last)] : []))]
-  const s = el('section', { id: p.id, className: 'stop project' }, el('div', { className: 'pin' }, el('div', { className: 'words' }, el('h2', { textContent: p.name }), el('div', { className: 'steps' }, ...steps))))
+  const s = el('section', { id: p.id, className: 'stop project' }, el('div', { className: 'pin' }, el('div', { className: 'words' }, el('h2', { textContent: p.name }), act, el('div', { className: 'steps' }, ...steps))))
   s.style.setProperty('--steps', String(steps.length - 1))
   return s
 })
@@ -64,7 +65,7 @@ function scrolled() {
   target = still ? (i === sections.length - 1 ? LAST : i) : p.s; film.to = Math.min(BEATS, Math.floor(p.read * BEATS) + 1); dirty = true
   hero.style.setProperty('--gone', String(Math.min(1, p.s * 2.4)))
   if (i !== shown) {
-    shown = i; step = -1; film.now = p.read > 0.5 ? BEATS : 0 // coming back from below, the film has already played
+    shown = i; step = -1; film.now = p.read > 0.5 ? BEATS : 0; if (!film.now) relics?.play(i - 1)?.reset() // coming back from below, the film has already played
     sections.forEach((e, k) => e.classList.toggle('here', k === i))
   }
   end.classList.toggle('in', still || p.s > sections.length - 0.45)
@@ -86,17 +87,27 @@ main.addEventListener('focusin', e => {
 
 /* ---------- touching the scene ---------- */
 
+let playing = false // the visitor is holding part of a film
+const reach = (e: { clientX: number; clientY: number }, grab: boolean) => relics!.touch(shown - 1, e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2, grab)
+// a finger on something you can play with moves that; anywhere else it scrolls
+canvas.addEventListener('touchstart', e => { if (relics?.waiting && reach(e.touches[0], true)) e.preventDefault() }, { passive: false })
+
 function pluck(i: number, force = 0.62) { gravity?.pluck(i, still ? 0 : force); dirty = true }
 // Drag the galaxy or an object to turn it, or the black hole to tilt it. Up and down still scrolls on touch screens.
 const tilt = { vx: 0, vy: 0 }, turn = { v: 0 }
 let held: { x: number; y: number } | null = null, over = -1
 const onRelic = () => shown >= 1 && shown <= STRINGS
 canvas.onpointerdown = e => {
+  const part = relics?.waiting && reach(e, true)
+  if (part) { playing = true; canvas.setPointerCapture(e.pointerId); canvas.classList.add('held'); relics!.play(shown - 1)!.down?.(part); return }
   const string = stringAt(e.clientX, e.clientY, view, e.pointerType === 'mouse' ? 0.35 : 0.7)
   held = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId)
   if (string >= 0) pluck(string); canvas.classList.add('held')
 }
 canvas.onpointermove = e => {
+  const play = relics?.play(shown - 1)
+  if (playing || (play && relics!.waiting && play.follows && e.pointerType === 'mouse')) { const p = reach(e, false); if (p) play!.move?.(p); if (playing) return }
+  canvas.classList.toggle('hot', !!relics?.waiting && e.pointerType === 'mouse' && !!reach(e, true))
   if (relics && e.pointerType === 'mouse') relics.lean = { x: e.clientX / innerWidth * 2 - 1, y: e.clientY / innerHeight * 2 - 1 }
   const i = stringAt(e.clientX, e.clientY, view)
   if (!held && i !== over) { over = i; gravity?.light(i); dirty = true; if (i >= 0) pluck(i, Math.min(0.7, 0.2 + Math.hypot(e.movementX, e.movementY) * 0.03)) }
@@ -108,7 +119,8 @@ canvas.onpointermove = e => {
 }
 canvas.onpointerup = canvas.onpointercancel = () => {
   canvas.classList.remove('held')
-  held = null
+  if (playing) relics?.play(shown - 1)?.up?.()
+  playing = false; held = null
 }
 function lean(x: number, y: number) { const t = gravity!.tilt; t.x = Math.min(1.1, Math.max(-1.3, t.x + x)); t.y = Math.min(1, Math.max(-1.2, t.y + y)) }
 
@@ -127,7 +139,10 @@ function frame(ms: number) {
   // follow the scroll with some weight, and settle exactly so the picture can sharpen
   s += (target - s) * (still ? 1 : 1 - Math.exp(-dt * 6)); if (Math.abs(target - s) < 0.0006) s = target
   // once we are there, a beat takes about two and a half seconds, and hurries when the scroll is further ahead
-  const left = Math.abs(s - shown) < 0.3 ? film.to - film.now : 0, most = dt * 0.4 * Math.max(1, left * left * 1.5); film.now += Math.min(most, Math.max(-most * 2.5, left)); caption()
+  const part = still ? undefined : r.play(shown - 1), stop = part && film.to === part.beat + 1 ? part.until() : Infinity, upTo = Math.min(film.to, stop)
+  r.waiting = stop < Infinity && Math.abs(s - shown) < 0.05 && film.now > stop - 0.02
+  const act = cards[shown - 1]?.querySelector<HTMLButtonElement>('.act'); if (act) { act.hidden = !r.waiting; if (part) { act.textContent = part.label; cards[shown - 1].classList.toggle('quiet', stop < part.beat + 0.5) } } // the caption is the answer, so it comes after
+  const left = Math.abs(s - shown) < 0.3 ? upTo - film.now : 0, most = dt * (playing ? 1.6 : 0.4) * Math.max(1, left * left * 1.5); film.now += Math.min(most, Math.max(-most * 2.5, left)); caption()
   if (!held && !still) {
     if (Math.abs(tilt.vx) + Math.abs(tilt.vy) > 0.0004) { tilt.vx *= Math.exp(-dt * 3); tilt.vy *= Math.exp(-dt * 3); lean(tilt.vx, tilt.vy) } else tilt.vx = tilt.vy = 0
     turn.v *= Math.exp(-dt * 2.5); r.spin += turn.v

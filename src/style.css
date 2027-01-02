@@ -12,6 +12,7 @@ h2 { font: 400 clamp(32px, 3.3vw, 66px)/1.02 'Redaction', serif; letter-spacing:
 #stage { position: fixed; inset: 0; height: 100lvh; background: #050409 url(/scene/poster.webp) center / cover }
 #scene { width: 100%; height: 100vh; display: block; opacity: 0; transition: opacity .7s; touch-action: pan-y; cursor: grab }
 #scene.on { opacity: 1 }
+#scene.hot { cursor: pointer }
 #scene.held { cursor: grabbing }
 
 header { position: fixed; z-index: 3; inset: clamp(8px, 2.6vh, 34px) var(--edge) auto; display: flex; justify-content: space-between; pointer-events: none }
@@ -55,9 +56,17 @@ main a { pointer-events: auto }
 .about { position: absolute; inset: auto 0 0 }
 .about .go { justify-content: center }
 .line { font: 400 clamp(25px, 2.7vw, 56px)/1.15 'Redaction', serif; letter-spacing: -.015em; text-wrap: balance }
+/* the visitor's turn */
+.act { pointer-events: auto; font: inherit; color: var(--gold); background: none; border: 0; min-height: 44px; padding: 0 1em; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .35em; animation: act .6s }
+.act[hidden] { display: none }
+.project .act { position: absolute; left: 50%; translate: -50%; bottom: 100%; white-space: nowrap }
+.quiet .act { bottom: 0 }
+.telling h2 { visibility: hidden }
+@keyframes act { from { opacity: 0 } }
 /* words come up one after another, and drop away together */
 .line span { display: inline-block; opacity: 0; translate: 0 .55em; rotate: 4deg; transition: opacity .25s, translate .25s, rotate .25s }
 .on.line span { opacity: 1; translate: 0; rotate: 0deg; transition: opacity .5s, translate .7s cubic-bezier(.2, .9, .3, 1), rotate .7s; transition-delay: calc(.25s + var(--n) * .09s) }
+.quiet .on.line span { opacity: 0; translate: 0 .55em; transition: none }
 
 .list .pin { position: static; height: auto; padding: 16vh var(--edge) 0 }
 /* rows fade out before they meet the corners */
@@ -88,5 +97,5 @@ body:has(.list.here)::after { inset: auto 0 0; rotate: 180deg }
 }
 
 /* motion off: no flying, every line of a project readable at once */
-body.still { .stop { height: auto; min-height: 100vh } .project, .list { margin-top: 30vh } .pin { position: relative; height: auto; min-height: 100vh; display: flex; flex-direction: column; justify-content: end; padding: 60vh var(--edge) 12vh } .hero .pin { padding-top: 0 } .list .pin { padding-top: 0 } .hero h1, .words, .step { position: relative; inset: auto; opacity: 1; transition: none } .line span { opacity: 1; translate: 0; rotate: 0deg; transition: none } .telling h2 { scale: 1; opacity: 1 } .project .words { translate: none; left: 0; margin: 0 auto } .step { grid-area: auto } .about { position: static } .words::before { background: radial-gradient(closest-side, #050409f2 60%, transparent) } .step a { pointer-events: auto } .steps { gap: .7em } }
+body.still { .stop { height: auto; min-height: 100vh } .project, .list { margin-top: 30vh } .pin { position: relative; height: auto; min-height: 100vh; display: flex; flex-direction: column; justify-content: end; padding: 60vh var(--edge) 12vh } .hero .pin { padding-top: 0 } .list .pin { padding-top: 0 } .hero h1, .words, .step { position: relative; inset: auto; opacity: 1; transition: none } .line span { opacity: 1; translate: 0; rotate: 0deg; transition: none } .telling h2 { scale: 1; opacity: 1; visibility: visible } .project .words { translate: none; left: 0; margin: 0 auto } .step { grid-area: auto } .about { position: static } .words::before { background: radial-gradient(closest-side, #050409f2 60%, transparent) } .step a { pointer-events: auto } .steps { gap: .7em } }
 html:has(.still) { scroll-behavior: auto }
