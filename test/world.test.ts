@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { LAST, STRING_Z, onPlane, project, stringAt, stringX, viewAt } from '../src/scene/world.ts'
 import { placeOf } from '../src/descent.ts'
 import { projects } from '../src/content.ts'
+import { Matrix4, Vector3, type Mesh } from 'three'
 import { makeRelics } from '../src/scene/relics.ts'
+import { Bridges, hop } from '../src/scene/bridges.ts'
 
 for (const [w, h] of [[1920, 1080], [390, 844], [1024, 768]]) for (const s of [6.5, 6.6]) {
   const v = viewAt(s, w, h)
@@ -55,5 +57,19 @@ test('every film waits for the visitor, carries on once they have acted, and can
       for (let n = 0; n < 4; n++) play.auto()
       assert.equal(play.until(), Infinity, play.label); play.reset()
     }
+  }
+})
+
+test('something flies from every film to the next, starting and ending exactly in place', () => {
+  const films = makeRelics(), b = new Bridges(films), here = new Matrix4(), there = new Matrix4().makeTranslation(3, 1, -4), from = new Vector3(1, 2, 3), to = new Vector3(4, 5, 6)
+  assert.deepEqual(hop(new Vector3(), from, new Vector3(), to, 0), from); assert.deepEqual(hop(new Vector3(), from, new Vector3(), to, 1), to)
+  for (const f of films) { f.update(6, 1); f.group.updateMatrixWorld(true) }
+  const shown = () => b.group.children.filter(o => o.visible)
+  for (let i = 0; i < 6; i++) {
+    for (const w of [0.002, 0.3, 0.7, 0.99]) {
+      b.fly(i, w, here, there, here, there, 2, 1.5); assert.ok(shown().length, `flight ${i} at ${w}`)
+      for (const o of shown()) { const m = o as Mesh & { instanceMatrix?: { array: ArrayLike<number> } }; assert.ok([...o.position, ...o.scale, ...Array.from(m.instanceMatrix?.array ?? [])].every(Number.isFinite), `flight ${i} at ${w}`) }
+    }
+    for (const w of [0, 1]) { b.fly(i, w, here, there, here, there, 2, 1.5); assert.equal(shown().length, 0) }
   }
 })

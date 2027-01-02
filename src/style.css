@@ -26,8 +26,8 @@ main { position: relative; pointer-events: none; overflow-x: clip }
 main a { pointer-events: auto }
 .pin { position: sticky; top: 0; height: 100vh; height: 100svh }
 .stop { height: 170vh }
-.project { height: calc(160vh + var(--steps) * 60vh); margin-top: 70vh }
-.list { height: auto; margin-top: 90vh; padding-bottom: 30vh }
+.project { height: calc(160vh + var(--steps) * 60vh); margin-top: 100vh }
+.list { height: auto; margin-top: 110vh; padding-bottom: 30vh }
 .end { height: 270vh }
 
 /* words sit straight on the dark */

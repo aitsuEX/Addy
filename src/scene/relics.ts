@@ -1,6 +1,7 @@
 // One short animated film per project, built from plain shapes. `b` is where the film has got to, in beats: 0 to 1 is the
 // title, 1 to 5 are the four story lines in content.ts, 5 to 6 is the end. `clock` keeps small things alive while a beat holds.
 import * as THREE from 'three'
+import type { Grain } from './bridges.ts'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 /** Where the camera sits for one beat: the point it looks at, how far round and above, how close. */
@@ -16,6 +17,7 @@ export type Play = {
   /** Does it for them: the button. */ auto(): void; reset(): void
 }
 export type Relic = { group: THREE.Group; /** One for each of the six beats. */ shots: Shot[]; moods: Mood[]; play: Play
+  /** What flies on to the next film, and the pieces that leave this one or arrive in it. See bridges.ts. */ hero?: THREE.Object3D; out?: Grain[]; into?: Grain[]
   /** A lamp inside the film. */ lamp?: { at: THREE.Vector3; color: THREE.Color; power: number }
   /** `waiting`: the film is holding for the visitor. `dt` 0 when nothing may move. */ update(b: number, clock: number, waiting?: boolean, dt?: number): void }
 
@@ -54,6 +56,7 @@ const mood = (key: number, k: number, rim: number, r: number, glow: number, g: n
 const grab = (g: THREE.BufferGeometry, x = 0, y = 0, z = 0) => { const o = late(put(new THREE.Mesh(g, ink), x, y, z)); o.visible = false; return o }
 const flat = (y: number) => new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), upright = (z: number) => new THREE.Plane(new THREE.Vector3(0, 0, 1), -z)
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
+const grain = (at: THREE.Vector3, x: number, color: number | THREE.Color, y = x, z = x): Grain => ({ at, size: [x, y, z], color: new THREE.Color(color) })
 const size = (o: THREE.Object3D, k: number) => { o.visible = k > 0.001; o.scale.setScalar(Math.max(k, 0.001)) }
 
 /** Sanjeevani Setu: a truck sets off, the hill comes down on its road, the map weighs the risk and the truck goes round. */
@@ -82,7 +85,7 @@ function setu(): Relic {
   group.add(main, lost, way, town, truck, cloud, rain, ...rocks, ...gauge, score, big, halo, hold)
   const here = new THREE.Vector3(), dir = new THREE.Vector3(), yaw = () => Math.atan2(dir.x, dir.z)
   const lampAt = { at: new THREE.Vector3(0.1, 0.75, 0), color: new THREE.Color(0xa9c4ff), power: 0 }
-  return { group, lamp: lampAt, moods: [mood(0xffe2b8, 2.8, 0xffb070, 3, 0x3c5a48, 0.5), mood(0xffe2b8, 2.9, 0xffb070, 3, 0x4a6a4c, 0.6), mood(0x8fa6d8, 2.1, 0x5a78d8, 2.8, 0x24407e, 0.85), mood(0xa9b8d0, 2.1, 0xff7a4a, 2.4, 0x5a2c3c, 0.6), mood(0xffe0a8, 2.9, 0xffb050, 3.4, 0x6c5a2a, 0.7), mood(0xffe2b8, 3, 0xffb070, 3, 0x4a6a4c, 0.6)],
+  return { group, hero: truck, lamp: lampAt, moods: [mood(0xffe2b8, 2.8, 0xffb070, 3, 0x3c5a48, 0.5), mood(0xffe2b8, 2.9, 0xffb070, 3, 0x4a6a4c, 0.6), mood(0x8fa6d8, 2.1, 0x5a78d8, 2.8, 0x24407e, 0.85), mood(0xa9b8d0, 2.1, 0xff7a4a, 2.4, 0x5a2c3c, 0.6), mood(0xffe0a8, 2.9, 0xffb050, 3.4, 0x6c5a2a, 0.7), mood(0xffe2b8, 3, 0xffb070, 3, 0x4a6a4c, 0.6)],
   play: { label: 'Push the boulder', beat: 2, on: hold, plane: flat(0.3), until: () => pushed ? Infinity : 2.3,
     down(p) { last.copy(p) }, move(p) { spot.x = clamp(spot.x + p.x - last.x, -0.5, 0.75); spot.z = clamp(spot.z + p.z - last.z, -0.55, 0.45); last.copy(p) }, up() { pushed = true }, auto() { pushed = true }, reset() { pushed = false; spot.set(0.14, 0, -0.3) } }, shots: [
     { yaw: -0.5, pitch: 0.55, zoom: 1.02 }, { at: [-0.35, 0.1, 0.18], yaw: -0.25, pitch: 0.5, zoom: 1.7 }, { at: [-0.02, 0.32, 0], yaw: 0.25, pitch: 0.42, zoom: 1.45 },
@@ -126,7 +129,8 @@ function sre(): Relic {
   cap.add(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.07, 48).rotateX(Math.PI / 2), face), put(line([[-0.055, 0, 0], [-0.015, -0.045, 0], [0.065, 0.055, 0]], 0.012, ink), 0, 0, 0.04)); yes.add(put(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.18, 0.05, 48).rotateX(Math.PI / 2), ink), 0, 0, -0.04), cap); yes.position.set(0.34, -0.3, 0.95); group.add(yes)
   const undo = late(new THREE.Group()); undo.add(new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.014, 8, 90, Math.PI * 1.65).rotateX(Math.PI / 2), lamp(0xffc15c)), put(new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.2, 20).rotateX(-Math.PI / 2), lamp(0xffc15c)), 0.95, 0, 0)); undo.position.y = 0.11; group.add(undo)
   const c = new THREE.Color(), hold = grab(new THREE.SphereGeometry(0.26), 0.34, -0.3, 0.95), lampAt = { at: new THREE.Vector3(0, 0.15, 1), color: new THREE.Color(), power: 0 }; let agreed = false; group.add(hold)
-  return { group, lamp: lampAt, moods: [mood(0x9db4ff, 1.5, 0x5a78e8, 2.4, 0x1c2c6a, 0.6), mood(0x8ea0dc, 0.9, 0xff4a2c, 2.6, 0x6a1420, 0.8), mood(0xb08a9c, 0.9, 0xff3a20, 3.2, 0x86182a, 1), mood(0xffd9a0, 1.7, 0xffa040, 2.6, 0x5a3414, 0.7), mood(0xffe2b0, 2, 0xffb050, 3, 0x584018, 0.7), mood(0xc4ccff, 2, 0x7a90ff, 2.6, 0x22387c, 0.65)],
+  const bulbs = units.flatMap(u => Array.from({ length: 14 }, (_, k) => grain(new THREE.Vector3(0.02 + (k % 7) * 0.06, u.position.y + (k < 7 ? 0.03 : -0.035), 0.41), 0.028, GOLD)))
+  return { group, into: [grain(new THREE.Vector3(-0.3, 0.09, 0.42), 0, GOLD)], out: bulbs, lamp: lampAt, moods: [mood(0x9db4ff, 1.5, 0x5a78e8, 2.4, 0x1c2c6a, 0.6), mood(0x8ea0dc, 0.9, 0xff4a2c, 2.6, 0x6a1420, 0.8), mood(0xb08a9c, 0.9, 0xff3a20, 3.2, 0x86182a, 1), mood(0xffd9a0, 1.7, 0xffa040, 2.6, 0x5a3414, 0.7), mood(0xffe2b0, 2, 0xffb050, 3, 0x584018, 0.7), mood(0xc4ccff, 2, 0x7a90ff, 2.6, 0x22387c, 0.65)],
   play: { label: 'Say yes', beat: 3, on: hold, plane: upright(0.95), until: () => agreed ? Infinity : 3.66, down() { agreed = true }, auto() { agreed = true }, reset() { agreed = false } }, shots: [
     { yaw: -0.6, pitch: 0.2, zoom: 1 }, { at: [0, 0.1, 0.4], yaw: -0.5, pitch: 0.25, zoom: 1.7 }, { at: [0, 0.05, 0.4], yaw: 0.25, pitch: 0.12, zoom: 1.05 },
     { at: [0.05, 0, 0.45], yaw: 0.3, pitch: 0.16, zoom: 1.25 }, { yaw: -0.45, pitch: 0.42, zoom: 0.98 }, { yaw: -0.6, pitch: 0.2, zoom: 1 }],
@@ -168,7 +172,8 @@ function pen(): Relic {
   const face = put(new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.03), lamp(0xffc15c)), 0, 0.72, 0.0915); body.add(face); group.add(body)
   const hold = grab(new THREE.BoxGeometry(1.4, 0.3, 1.15), 0, -0.3, 0), dots = show(() => new THREE.Mesh(new THREE.SphereGeometry(0.028, 16, 10).translate(0, 0.05, 0), lamp(0xffc15c))), order = [0, 1, 2, 3]; let tried = 0; group.add(hold)
   const test = (i: number) => { const k = order.indexOf(i); if (tried < 4 && k >= tried) { order.splice(k, 1); order.splice(tried, 0, i); tried++ } }
-  return { group, moods: [mood(0xffd0a0, 2.4, 0xff9a6a, 2.8, 0x5a3440, 0.6), mood(0xa8b4e0, 1.6, 0x8a80e0, 2.2, 0x2c2c60, 0.7), mood(0xc4b0d0, 1.8, 0xd08aa0, 2.4, 0x54305c, 0.7), mood(0xffc8a8, 2.3, 0xff9a70, 3, 0x7c3c40, 0.8), mood(0xffdca0, 3.3, 0xffb848, 4, 0xa8622c, 1), mood(0xffd8a4, 3, 0xffa858, 3.4, 0x8a5030, 0.8)],
+  const seeds = Array.from({ length: 84 }, (_, i) => { const x = (noise(i * 3.7, 2) - 0.5) * 1.5, z = (noise(i * 2.9, 9) - 0.5) * 1.2; return grain(new THREE.Vector3(x, top(x, z) - 0.36, z), 0.03, GOLD) })
+  return { group, into: seeds, out: [grain(places[1].clone().add(new THREE.Vector3(0, 0.42 * tall[1], 0)), 0, GOLD)], moods: [mood(0xffd0a0, 2.4, 0xff9a6a, 2.8, 0x5a3440, 0.6), mood(0xa8b4e0, 1.6, 0x8a80e0, 2.2, 0x2c2c60, 0.7), mood(0xc4b0d0, 1.8, 0xd08aa0, 2.4, 0x54305c, 0.7), mood(0xffc8a8, 2.3, 0xff9a70, 3, 0x7c3c40, 0.8), mood(0xffdca0, 3.3, 0xffb848, 4, 0xa8622c, 1), mood(0xffd8a4, 3, 0xffa858, 3.4, 0x8a5030, 0.8)],
   // the visitor picks where the pen goes, and in what order
   play: { label: 'Test the soil', beat: 3, on: hold, plane: flat(-0.28), until: () => tried > 3 ? Infinity : 3.049 + 0.225 * tried,
     down(p) { const left = order.slice(tried); if (left.length) test(left.reduce((a, i) => places[i].distanceTo(p) < places[a].distanceTo(p) ? i : a)) }, auto() { test(order[tried]) }, reset() { tried = 0 } }, shots: [
@@ -203,7 +208,9 @@ function lens(): Relic {
   // the bug sits on the page the whole time, coloured like paper, until a lens comes close
   const dark = shell.color.clone(), paper = new THREE.Color(0xe9e2d6), hide = new THREE.Vector2(0.3, -0.15), eye = new THREE.Vector2(0.98, -0.2), to = eye.clone(), hold = grab(new THREE.BoxGeometry(2.6, 1.6, 0.05), 0, 0, 0.44); let seen = 0, caught = false; group.add(hold)
   const lampAt = { at: new THREE.Vector3(), color: new THREE.Color(0xffd28a), power: 0 }
-  return { group, lamp: lampAt, moods: [mood(0xfff0d8, 2.2, 0xffb070, 2.6, 0x1c4a4c, 0.6), mood(0xe8f0e8, 2, 0x60b0a8, 2.6, 0x1a4e4e, 0.7), mood(0xbcd0cc, 1.3, 0x50a098, 2.4, 0x143c42, 0.8), mood(0x88a8a8, 0.75, 0x408a88, 1.8, 0x0c3036, 0.9), mood(0xfff0d8, 2.2, 0xffb050, 3, 0x3a5638, 0.8), mood(0xfff0d8, 2.2, 0xffb070, 2.6, 0x1c4a4c, 0.6)],
+  // every line of code on the page, in short pieces
+  const words = Array.from({ length: 64 }, (_, i) => { const n = i % 7, w = [0.72, 0.5, 0.86, 0.34, 0.64, 0.78, 0.42][n], k = Math.floor(i / 7), d = w / 10; return grain(new THREE.Vector3(-0.66 + (n % 3) * 0.07 + d * (k + 0.5), 0.42 - n * 0.14, -0.21), d, n === 3 ? HOT : 0x9c95a3, 0.035, 0.014) })
+  return { group, hero: crawl, out: words, lamp: lampAt, moods: [mood(0xfff0d8, 2.2, 0xffb070, 2.6, 0x1c4a4c, 0.6), mood(0xe8f0e8, 2, 0x60b0a8, 2.6, 0x1a4e4e, 0.7), mood(0xbcd0cc, 1.3, 0x50a098, 2.4, 0x143c42, 0.8), mood(0x88a8a8, 0.75, 0x408a88, 1.8, 0x0c3036, 0.9), mood(0xfff0d8, 2.2, 0xffb050, 3, 0x3a5638, 0.8), mood(0xfff0d8, 2.2, 0xffb070, 2.6, 0x1c4a4c, 0.6)],
   play: { label: 'Find the bug', beat: 3, on: hold, plane: upright(0.46), follows: true, until: () => caught ? Infinity : 3.28,
     down(p) { to.set(p.x, p.y) }, move(p) { to.set(clamp(p.x, -1.1, 1.1), clamp(p.y, -0.6, 0.6)) }, auto() { caught = true }, reset() { caught = false; seen = 0; eye.set(0.98, -0.2); to.copy(eye) } }, shots: [
     { yaw: -0.45, pitch: 0.08, zoom: 1 }, { at: [0.15, 0, 0], yaw: 0.35, pitch: 0.15, zoom: 1.35 }, { at: [0, 0, 0], yaw: -0.2, pitch: 0.2, zoom: 1.02 },
@@ -238,7 +245,8 @@ function cube(): Relic {
   })
   group.add(cells); const p = new THREE.Vector3()
   const hold = grab(new THREE.SphereGeometry(0.85)), from = new THREE.Vector3(); let pull = 0, cut = false; group.add(hold)
-  return { group, moods: [mood(0xffe8d8, 2.4, 0xff8aa0, 2.8, 0x4a2460, 0.7), mood(0xe0d0ff, 2, 0xa080ff, 2.6, 0x2c2268, 0.7), mood(0xffe0d8, 2.4, 0xff80a0, 3, 0x5c2058, 0.8), mood(0xffe0d0, 2.4, 0xff9a70, 3, 0x74304a, 0.8), mood(0xffe8c8, 2.7, 0xffb860, 3.4, 0x80481e, 0.8), mood(0xffe8d8, 2.4, 0xff8aa0, 2.8, 0x4a2460, 0.7)],
+  const blocks = spots.map((p, i) => grain(p[0], 0.235, ramp[mark[i]])), crumbs = Array.from({ length: 384 }, (_, i) => grain(spots[i % 64][5].clone().add(new THREE.Vector3(noise(i, 31) - 0.5, noise(i, 37) - 0.5, noise(i, 41) - 0.5).multiplyScalar(0.16)), 0.11, ramp[mark[i % 64]]))
+  return { group, into: blocks, out: crumbs, moods: [mood(0xffe8d8, 2.4, 0xff8aa0, 2.8, 0x4a2460, 0.7), mood(0xe0d0ff, 2, 0xa080ff, 2.6, 0x2c2268, 0.7), mood(0xffe0d8, 2.4, 0xff80a0, 3, 0x5c2058, 0.8), mood(0xffe0d0, 2.4, 0xff9a70, 3, 0x74304a, 0.8), mood(0xffe8c8, 2.7, 0xffb860, 3.4, 0x80481e, 0.8), mood(0xffe8d8, 2.4, 0xff8aa0, 2.8, 0x4a2460, 0.7)],
   play: { label: 'Pull it apart', beat: 3, on: hold, plane: upright(0), until: () => cut ? Infinity : 3.02 + pull * 0.9,
     down(p) { from.copy(p) }, move(p) { pull = clamp(Math.hypot(p.x - from.x, p.y - from.y) * 1.3, 0, 1); if (pull === 1) cut = true }, up() { if (pull > 0.3) cut = true; pull = 0 }, auto() { cut = true }, reset() { cut = false; pull = 0 } }, shots: [
     { yaw: -0.65, pitch: 0.42, zoom: 1.05 }, { yaw: -0.12, pitch: 0.05, zoom: 1.02 }, { yaw: 0.7, pitch: 0.45, zoom: 1.1 }, { yaw: 0.35, pitch: 0.32, zoom: 1.1 }, { at: [0, 0.2, 0], yaw: -0.35, pitch: 0.2, zoom: 0.8 }, { yaw: -0.65, pitch: 0.42, zoom: 1.05 }],
@@ -271,7 +279,8 @@ function dune(): Relic {
   group.add(new THREE.Mesh(solid, mat), wires, moon, ...flags, light)
   const hold = grab(new THREE.BoxGeometry(1.9, 0.5, 1.5), 0, 0.15, 0), free = new THREE.Vector3(-0.84, 0, 0.5), to = free.clone(), dug = [0, 0, 0, 0]; let all = false; group.add(hold)
   const lampAt = { at: new THREE.Vector3(), color: new THREE.Color(0xffb050), power: 0 }
-  return { group, lamp: lampAt, moods: [mood(0xffb07a, 2.8, 0xff7a4a, 3, 0xa03c24, 0.9), mood(0xff9a66, 2.5, 0xff5a3a, 3, 0x9a2c2c, 1), mood(0x8a7ac0, 1.1, 0x8a5ad0, 2, 0x34205c, 0.9), mood(0x7a80c8, 0.9, 0x7060d0, 1.8, 0x241c58, 0.9), mood(0xc89ab0, 1.6, 0xff8a5a, 2.6, 0x6c2c48, 0.9), mood(0xffb07a, 2.6, 0xff7a4a, 3, 0xa03c24, 0.9)],
+  const grains = Array.from({ length: 384 }, (_, i) => { const x = (noise(i * 3.3, 4) - 0.5) * 1.9, z = (noise(i * 2.3, 6) - 0.5) * 1.4; return grain(new THREE.Vector3(clamp(x, -0.84, 0.84), h(clamp(x, -0.84, 0.84), clamp(z, -0.6, 0.6)), clamp(z, -0.6, 0.6)), 0.03, sand) })
+  return { group, hero: light, into: grains, lamp: lampAt, moods: [mood(0xffb07a, 2.8, 0xff7a4a, 3, 0xa03c24, 0.9), mood(0xff9a66, 2.5, 0xff5a3a, 3, 0x9a2c2c, 1), mood(0x8a7ac0, 1.1, 0x8a5ad0, 2, 0x34205c, 0.9), mood(0x7a80c8, 0.9, 0x7060d0, 1.8, 0x241c58, 0.9), mood(0xc89ab0, 1.6, 0xff8a5a, 2.6, 0x6c2c48, 0.9), mood(0xffb07a, 2.6, 0xff7a4a, 3, 0xa03c24, 0.9)],
   // the light goes where the visitor points, and what it passes comes up out of the sand
   play: { label: 'Dig them out', beat: 3, on: hold, plane: flat(0.25), follows: true, until: () => all ? Infinity : 3.03,
     down(p) { to.copy(p) }, move(p) { to.set(clamp(p.x, -0.82, 0.8), 0, clamp(p.z, -0.55, 0.58)) }, auto() { all = true }, reset() { all = false; dug.fill(0); free.set(-0.84, 0, 0.5); to.copy(free) } }, shots: [

@@ -150,7 +150,7 @@ function frame(ms: number) {
   }
   view = g.view = viewAt(s, innerWidth, innerHeight)
   g.dim = 1 - 0.88 * Math.max(0, 1 - Math.abs(s - LAST + 2) * 1.7) // the list is for reading
-  r.update(s, still ? BEATS : film.now, clock, dt, view)
+  r.update(s, shown, still ? BEATS : film.now, clock, dt, view)
   g.sky = 0.014 + 0.05 * Math.max(0, s - LAST + 1)
   // full light from outside and on the move, quieter wherever there is something to read
   galaxy!.update(view, clock, dt, g.dim * Math.min(1, Math.max(0, LAST - 1.2 - s)) * (s < 1 ? 1 - 0.68 * s : 0.32 + 0.3 * Math.sin(Math.PI * (s % 1)) ** 2))

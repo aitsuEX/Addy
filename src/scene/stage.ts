@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js'
 import { makeRelics, type Mood, type Shot } from './relics.ts'
+import { Bridges } from './bridges.ts'
 import { ahead, viewAt, type V3, type View } from './world.ts'
 
 const FAR = 2.9 // how far in front of each stop its object floats
@@ -45,7 +46,7 @@ export function shotAt(shots: Shot[], b: number) {
   return { at: new THREE.Vector3(mix(p[0], q[0]), mix(p[1], q[1]), mix(p[2], q[2])), yaw: mix(from.yaw, to.yaw), pitch: mix(from.pitch, to.pitch), zoom: mix(from.zoom, to.zoom) }
 }
 
-const A = new THREE.Color(), B = new THREE.Color()
+const lift = new THREE.Vector3(), A = new THREE.Color(), B = new THREE.Color()
 /** The colour and strength of one of the lights at beat `b`, changing along with the shot. */
 function shine(moods: Mood[], b: number, what: keyof Mood, color: THREE.Color) {
   const k = Math.min(moods.length - 1, Math.floor(b)), t = ease(0, 0.6, b - k), from = moods[Math.max(0, k - 1)][what], to = moods[k][what]
@@ -86,7 +87,9 @@ export class Relics {
   lean = { x: 0, y: 0 }
   private nod = { x: 0, y: 0 }
   private ready = new Set<THREE.Material>()
-  private items = makeRelics().map(r => {
+  private films = makeRelics()
+  private bridges = new Bridges(this.films)
+  private items = this.films.map(r => {
     const hang = new THREE.Group(), turn = new THREE.Group(); hang.add(turn); turn.rotation.x = Math.PI / 2; turn.add(r.group); this.scene.add(hang)
     r.update(0, 0); const dots = sparks(r.group); this.scene.add(dots)
     const mats = new Set<THREE.Material>(); r.group.traverse(o => { const m = (o as THREE.Mesh).material; if (m) mats.add(m as THREE.Material) }); mats.forEach(m => { if (!this.ready.has(m)) { forming(m); this.ready.add(m) } })
@@ -95,7 +98,7 @@ export class Relics {
       const mid = new THREE.Box3().setFromObject(c).getCenter(new THREE.Vector3()); r.group.worldToLocal(mid)
       const holder = new THREE.Group(); holder.add(c); r.group.add(holder); return { holder, away: mid.lengthSq() > 0.002 ? mid.normalize() : new THREE.Vector3() }
     })
-    return { ...r, hang, dots, parts, home: [0, 0, 0] as V3, yaw: 0, size: 1 }
+    return { ...r, hang, dots, parts, home: [0, 0, 0] as V3, yaw: 0, size: 1, at: 0, look: 0 }
   })
 
   private lamp = new THREE.PointLight(0xffffff, 0, 3, 1.6)
@@ -116,8 +119,10 @@ export class Relics {
   cam = 0
   private arrived = false
   private was = 0
+  /** The camera at every stop, inverted: where things are on screen once we get there. */
+  private stops: THREE.Matrix4[] = []
 
-  constructor() { this.camera.matrixAutoUpdate = false; this.air.renderOrder = -1; this.scene.add(this.rig, this.lamp, this.air) }
+  constructor() { this.camera.matrixAutoUpdate = false; this.air.renderOrder = -1; this.scene.add(this.rig, this.lamp, this.air, this.bridges.group) }
 
   /** The visitor's part in film `i`. */
   play(i: number) { return this.items[i]?.play }
@@ -131,46 +136,66 @@ export class Relics {
 
   place(w: number, h: number) {
     const tall = w <= h
+    this.stops = Array.from({ length: this.items.length + 1 }, (_, i) => this.stand(new THREE.Matrix4(), viewAt(i + 1, w, h)).invert())
     this.items.forEach((o, i) => { const v = viewAt(i + 1, w, h); o.yaw = -Math.atan2(v.fwd[0], v.fwd[1]); o.home = ahead(v, 0, (tall ? 0.07 : 0.06) * h / w, FAR); o.size = tall ? 0.66 : 0.84 })
   }
 
-  /** `s` is the place on the way down, `beat` how far that stop's film has got (0 to 6). `dt` 0 means motion is off. */
-  update(s: number, beat: number, clock: number, dt: number, v: View) {
-    const c = this.camera, now = Math.round(s), still = !dt
+  private stand(m: THREE.Matrix4, v: View) { return m.makeBasis(new THREE.Vector3(...v.right), new THREE.Vector3(...v.up), new THREE.Vector3(...v.fwd).negate()).setPosition(...v.at) }
+
+  /** `s` is the place on the way down, `shown` the stop on screen, `beat` how far its film has got (0 to 6). `dt` 0 means motion is off. */
+  update(s: number, shown: number, beat: number, clock: number, dt: number, v: View) {
+    const c = this.camera, still = !dt
     c.fov = 2 * Math.atan(v.fov * v.h / v.w / 2) * 180 / Math.PI; c.aspect = v.w / v.h; c.near = 0.1; c.far = 2400; c.updateProjectionMatrix()
-    c.matrix.makeBasis(new THREE.Vector3(...v.right), new THREE.Vector3(...v.up), new THREE.Vector3(...v.fwd).negate()).setPosition(...v.at); c.updateMatrixWorld(true)
+    this.stand(c.matrix, v); c.updateMatrixWorld(true)
     for (const k of ['x', 'y'] as const) this.nod[k] += (this.lean[k] - this.nod[k]) * (1 - Math.exp(-dt * 5))
-    this.rig.rotation.z = this.items[Math.min(this.items.length, Math.max(1, now)) - 1].yaw
-    this.air.visible = now > 0 && now <= this.items.length && Math.abs(s - now) < 0.3; this.lamp.intensity = 0
+    this.lamp.intensity = 0
     this.items.forEach((o, i) => {
-      const d = s - (i + 1), near = now === i + 1, gone = ease(0.022, 0.07, d), told = near ? beat : d < 0 ? 0 : 6, solid = near ? ease(0.05, 0.85, told) * (1 - gone) : 0
+      const d = s - (i + 1), near = shown === i + 1, gone = ease(0.022, 0.07, d), rest = i + 1 < shown ? 6 : 0
+      o.at = near ? beat : still ? rest : o.at + Math.min(dt * 3, Math.max(-dt * 3, rest - o.at)) // left behind, a film runs quickly to its end or back to its start
+      const told = o.at, solid = Math.abs(d) < 0.5 ? ease(0.05, 0.85, told) * (1 - gone) : 0
       o.hang.visible = solid > 0.001; o.dots.visible = !still && Math.abs(d) < 0.6 && solid < 1
-      if (!o.hang.visible && !o.dots.visible) return
+      if (Math.abs(d) > 1.05) return
       o.hang.rotation.z = o.yaw; o.hang.scale.setScalar(o.size); o.hang.position.set(o.home[0], o.home[1], o.home[2] + Math.sin(clock * 0.9 + i * 2) * 0.02)
-      let look = told
+      o.look = told
       if (near) {
-        if (this.was !== now || still) { this.was = now; this.cam = told; this.arrived = false }
+        if (this.was !== shown || still) { this.was = shown; this.cam = told; this.arrived = false }
         const at = Math.floor(told) === o.play.beat; this.arrived = at && (this.arrived || this.waiting)
-        const to = this.arrived ? Math.max(told, o.play.beat + 0.6) : told, left = to - this.cam, most = dt * Math.max(0.6, Math.abs(left) * 3); look = this.cam += Math.min(most, Math.max(-most, left))
+        const to = this.arrived ? Math.max(told, o.play.beat + 0.6) : told, left = to - this.cam, most = dt * Math.max(0.6, Math.abs(left) * 3); o.look = this.cam += Math.min(most, Math.max(-most, left))
       }
-      const shot = shotAt(o.shots, look), g = o.group
+      const shot = shotAt(o.shots, o.look), g = o.group
       g.rotation.set(shot.pitch + this.nod.y * 0.15, shot.yaw + (near ? this.spin : 0) + this.nod.x * 0.25 + Math.sin(clock * 0.35 + i) * 0.05, 0); g.scale.setScalar(shot.zoom)
       g.position.copy(shot.at).multiplyScalar(-shot.zoom).applyEuler(g.rotation)
       for (const p of o.parts) p.holder.position.copy(p.away).multiplyScalar((1 - solid) * 0.3)
-      if (near) form.value = solid
-      o.update(told, clock, near && this.waiting, dt)
-      if (near) {
-        const [key, rim] = this.rig.children as THREE.DirectionalLight[], air = this.air.material.uniforms
-        key.intensity = shine(o.moods, look, 'key', key.color); rim.intensity = shine(o.moods, look, 'rim', rim.color)
-        const g = shine(o.moods, look, 'glow', air.tint.value); air.tint.value.multiplyScalar(g * Math.max(solid, 0.6 * ease(-0.3, 0, d)) * (1 - gone)); air.clock.value = clock
-        this.air.position.set(...ahead(v, 0, 0, 9)); this.air.quaternion.setFromRotationMatrix(c.matrix); this.air.scale.set(Math.max(16, 9 * v.fov * 1.5), 12, 1)
-        this.lamp.intensity = (o.lamp?.power ?? 0) * solid
-        if (o.lamp) { o.group.updateWorldMatrix(true, false); this.lamp.color.copy(o.lamp.color); this.lamp.position.copy(o.lamp.at).applyMatrix4(o.group.matrixWorld) }
-      }
+      if (o.hang.visible) form.value = solid
+      o.update(told, clock, near && this.waiting, dt); o.hang.updateMatrixWorld(true)
+      if (near && o.lamp && solid) { this.lamp.intensity = o.lamp.power * solid; this.lamp.color.copy(o.lamp.color); this.lamp.position.copy(o.lamp.at).applyMatrix4(o.group.matrixWorld) }
       if (o.dots.visible) { // on the way in the dust finds the rough shape; the opening beat brings the last of it home
-        o.hang.updateMatrixWorld(true); o.dots.matrix.copy(o.group.matrixWorld); o.dots.matrixWorldNeedsUpdate = true
+        o.dots.matrix.copy(o.group.matrixWorld); o.dots.matrixWorldNeedsUpdate = true
         const u = (o.dots.material as THREE.ShaderMaterial).uniforms; u.k.value = (0.55 * ease(-0.3, -0.01, d) + 0.45 * ease(0, 0.85, told)) * (1 - gone); u.px.value = v.h * Math.min(devicePixelRatio, 2) / (v.fov * v.h / v.w)
       }
     })
+
+    // light and air belong to the film we are in, and blend into the next one's on the way
+    const n = this.items.length, i = Math.floor(s) - 1, f = s - Math.floor(s), t = i < 0 ? 1 : ease(0.05, 0.95, f), a = this.items[Math.max(0, i)], b = this.items[Math.min(n - 1, i + 1)], [key, rim] = this.rig.children as THREE.DirectionalLight[], air = this.air.material.uniforms, one = new THREE.Color(), two = new THREE.Color()
+    this.air.visible = s > 0.5 && i < n
+    if (!this.air.visible) { this.bridges.hide(); return }
+    const both = (what: keyof Mood, out: THREE.Color) => { const x = shine(a.moods, a.look, what, one), y = shine(b.moods, b.look, what, two); out.copy(one).lerp(two, t); return x + (y - x) * t }
+    key.intensity = both('key', key.color); rim.intensity = both('rim', rim.color); const g = both('glow', air.tint.value)
+    air.tint.value.multiplyScalar(g * (i < 0 ? ease(0.6, 1, s) : i === n - 1 ? 1 - ease(0, 0.6, f) : 1 - 0.35 * Math.sin(Math.PI * f))); air.clock.value = clock
+    this.rig.rotation.z = a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * t
+    this.air.position.set(...ahead(v, 0, 0, 9)); this.air.quaternion.setFromRotationMatrix(c.matrix); this.air.scale.set(Math.max(16, 9 * v.fov * 1.5), 12, 1)
+
+    // whatever is flying from the last film to the next: it lands while the next one takes shape
+    const fly = (k: number, w: number) => {
+      const from = this.stops[k], to = this.stops[k + 1], home = new THREE.Matrix4().multiplyMatrices(from, this.items[k].group.matrixWorld), end = k < n - 1 ? new THREE.Matrix4().multiplyMatrices(to, this.items[k + 1].group.matrixWorld) : to
+      this.bridges.fly(k, w, home, end, from, to, clock, v.fov * 1.6)
+      this.bridges.group.matrix.copy(c.matrix); this.bridges.group.matrixWorldNeedsUpdate = true
+      if (!this.lamp.intensity && w > 0 && w < 1) { this.lamp.color.set(0xffc15c); this.lamp.intensity = 2.2 * Math.sin(Math.PI * w); this.lamp.position.copy(this.bridges.lead).add(lift.set(0, 0.5, 0.5)).applyMatrix4(c.matrix) }
+    }
+    const way = Math.min(1, Math.max(0, (f - 0.022) / 0.95))
+    if (still) this.bridges.hide()
+    else if (i >= 0 && way > 0) fly(i, i === n - 1 ? way : 0.8 * way + 0.2 * ease(0.1, 0.95, b.at))
+    else if (i > 0) fly(i - 1, 0.8 + 0.2 * ease(0.1, 0.95, a.at))
+    else this.bridges.hide()
   }
 }
